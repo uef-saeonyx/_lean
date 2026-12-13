@@ -1,0 +1,87 @@
+name: Check UEFLean
+
+on:
+  push:
+    paths:
+      - UEFLean.lean
+      - UEFLean.lean1
+      - .github/workflows/check-lean.yml
+  pull_request:
+    paths:
+      - UEFLean.lean
+      - UEFLean.lean1
+      - .github/workflows/check-lean.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Lean 4.24.0
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh |
+            sh -s -- -y --default-toolchain none
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.24.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Check the complete Lean file
+        shell: bash
+        env:
+          UEF_AXIOM_REPORT_ONLY: '1'
+        run: |
+          if [[ -f UEFLean.lean1 ]]; then
+            source_file=UEFLean.lean1
+          elif [[ -f UEFLean.lean ]]; then
+            source_file=UEFLean.lean
+          else
+            printf '%s\n' 'Missing source file. Expected UEFLean.lean1 or UEFLean.lean.' | tee uef-lean.log
+            echo '::error title=Lean source missing::Expected UEFLean.lean1 or UEFLean.lean at the repository root.'
+            printf '%s\n' '## Lean check' '**ERROR: Source file missing.**' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          set +e
+          lean +leanprover/lean4:v4.24.0 -DwarningAsError=true "$source_file" 2>&1 | tee uef-lean.log
+          check_status=("${PIPESTATUS[@]}")
+          set -e
+          lean_status=${check_status[0]}
+          log_status=${check_status[1]}
+
+          {
+            printf '## Lean check\n\n'
+            printf 'File: `%s`\n\n' "$source_file"
+            printf 'Lean exit code: `%s`\n\n' "$lean_status"
+            if (( lean_status != 0 )); then
+              printf '**ERROR: Lean reported diagnostics.** See the job log and `uef-lean-log` artifact.\n'
+            elif (( log_status == 0 )); then
+              printf '**Clean compile.** Lean emitted no errors or warnings.\n'
+            fi
+            if (( log_status != 0 )); then
+              printf '**ERROR: Saving the Lean log failed.** See the job log.\n'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if (( lean_status != 0 )); then
+            echo "::error file=$source_file,title=Lean check reported errors::Lean exited with code $lean_status. See uef-lean-log for the full output."
+          fi
+          if (( log_status != 0 )); then
+            echo '::error title=Lean log capture failed::See the job log for compiler output.'
+          fi
+
+      - name: Upload Lean output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uef-lean-log
+          path: uef-lean.log
+          if-no-files-found: ignore
