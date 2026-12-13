@@ -16,16 +16,15 @@ jobs:
 
       - name: Install elan
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.24.0
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Run Lean
-        working-directory: UEF-Single-File
         shell: bash
         env:
           UEF_AXIOM_REPORT_ONLY: '1'
           UEF_AXIOM_REPORT_STATEMENTS: '1'
-        run: lake env lean ../UEFLean.lean 2>&1 | tee ../uef-lean.log
+        run: lean UEFLean.lean 2>&1 | tee uef-lean.log
 
       - name: Upload Lean output
         if: always()
