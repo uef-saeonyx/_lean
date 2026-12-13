@@ -1,0 +1,35 @@
+name: Check UEFLean.lean
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Run Lean
+        working-directory: UEF-Single-File
+        shell: bash
+        env:
+          UEF_AXIOM_REPORT_ONLY: '1'
+          UEF_AXIOM_REPORT_STATEMENTS: '1'
+        run: lake env lean ../UEFLean.lean 2>&1 | tee ../uef-lean.log
+
+      - name: Upload Lean output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uef-lean-log
+          path: uef-lean.log
