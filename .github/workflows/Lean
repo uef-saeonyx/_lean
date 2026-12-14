@@ -15,7 +15,7 @@ jobs:
 
       - name: Run Lean
         shell: bash
-        run: lean UEFLean.lean 2>&1 | tee lean.log
+        run: lean UEFLean1.lean 2>&1 | tee lean.log
 
       - uses: actions/upload-artifact@v4
         if: always()
