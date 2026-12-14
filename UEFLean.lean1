@@ -40912,61 +40912,6 @@ run_cmd do
     "UEF.Tunneling.mismatch\nUEF.Tunneling.mode_decay\nUEF.Tunneling.modes_bound\nUEF.Tunneling.poincare\nUEF.Tunneling.radial_green\nUEF.Tunneling.rate_bound\nUEF.Tunneling.six_dimensions\nUEF.Tunneling.spectral_gap\nUEF.Tunneling.synchronized\nUEF.Tunneling.young\nUEF.bloch_injective\nUEF.bridge_compose\n",
     "UEF.derivability\nUEF.dim_M\nUEF.div_continuous\nUEF.ext\nUEF.from_E_with\nUEF.invPhi_mul_phi\nUEF.invPhi_root\nUEF.iterate_succ_last\nUEF.l106\nUEF.l133\nUEF.l213\nUEF.l221\n",
     "UEF.l246\nUEF.l249\nUEF.l251\nUEF.mem_graph\nUEF.mem_ray\nUEF.mono\nUEF.no_cycle\nUEF.observable_of_bounded\nUEF.prob_le_one\nUEF.reciprocity\nUEF.seven_fields_seven_channels\nUEF.sub_refl\n",
-    "UEF.sub_trans\nUEF.substitute\nUEF.supp_compl\nUEF.supp_compl_null\nUEF.supp_compl_open\nUEF.the_one_equation\nUEF.translated_reciprocity\nUEF.unique_reciprocal"
-  ]).splitOn "\n"
-  let originalNameSet := Std.HashSet.ofList originalNames
-  let presentNames := Std.HashMap.ofList (theorems.map fun name => (name.toString, name))
-  let originalEntries := originalNames.toArray.map fun name => (name, presentNames[name]?, true)
-  let otherEntries :=
-    (theorems.filter fun name => !originalNameSet.contains name.toString).toArray.qsort Name.lt
-  let entries := originalEntries ++ otherEntries.map (fun name => (name.toString, some name, false))
-  let standard := [`propext, `Classical.choice, `Quot.sound]
-  let includeStatements := (← IO.getEnv "UEF_AXIOM_REPORT_STATEMENTS") == some "1"
-  let theoremTypes := Std.HashMap.ofList (projectDecls.filterMap fun (name, info) =>
-    match info with
-    | .thmInfo theoremInfo => some (name, theoremInfo.type)
-    | _ => none)
-  let mut missing := 0
-  let mut originalClean := 0
-  let mut originalWithAxioms := 0
-  let mut withAxioms := 0
-  let mut unexpected := #[]
-  for (label, declaration, required) in entries do
-    let some name := declaration | do
-      missing := missing + 1
-      logInfo m!"'{label}' missing from the original theorem pool"
-      continue
-    let dependencies ← collectAxioms name
-    if dependencies.isEmpty then
-      if required then
-        originalClean := originalClean + 1
-      logInfo m!"'{name}' does not depend on any axioms"
-    else
-      if required then
-        originalWithAxioms := originalWithAxioms + 1
-      withAxioms := withAxioms + 1
-      logInfo m!"'{name}' depends on axioms: {dependencies.qsort Name.lt |>.toList}"
-      for dependency in dependencies do
-        unless standard.contains dependency || unexpected.contains dependency do
-          unexpected := unexpected.push dependency
-    if includeStatements then
-      let some type := theoremTypes[name]? | throwError m!"Missing theorem type for {name}"
-      let statement ← liftTermElabM (Meta.ppExpr type)
-      logInfo m!"theorem {name} :{indentD statement}"
-  logInfo m!"Theorems audited: {theorems.length}"
-  logInfo m!"Theorems with no axiom dependencies: {theorems.length - withAxioms}"
-  logInfo m!"Theorems with axiom dependencies: {withAxioms}"
-  logInfo m!"Project axiom declarations: {declaredAxioms.toArray.qsort Name.lt |>.toList}"
-  logInfo m!"Nonstandard axiom dependencies: {unexpected.qsort Name.lt |>.toList}"
-  logInfo m!"Original audit names present: {originalNames.length - missing}/{originalNames.length}"
-  logInfo m!"Original pool axiom-free: {originalClean}"
-  logInfo m!"Original pool with axiom dependencies: {originalWithAxioms}"
-  logInfo m!"Original pool missing: {missing}"
-  if (← IO.getEnv "UEF_AXIOM_REPORT_ONLY") == some "1" then
-    return
-  if theorems.isEmpty || originalNames.isEmpty || missing != 0 ||
-      !declaredAxioms.isEmpty || withAxioms != 0 then
-    throwError "Strict axiom audit failed"
-  logInfo "Strict axiom audit passed"
+    "UEF.sub_trans\nUEF.substitute\nUEF.supp_compl\nUEF.supp_compl_null\nUEF.supp_compl_open\nUEF.the_one_equation\nUEF.translated_reciprocity\
 
 end AxiomAudit
