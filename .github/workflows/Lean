@@ -1,6 +1,18 @@
 name: Lean
 
-on: workflow_dispatch
+on:
+  push:
+    paths:
+      - UEFLean.lean1
+      - .github/workflows/lean.yml
+  pull_request:
+    paths:
+      - UEFLean.lean1
+      - .github/workflows/lean.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   lean:
