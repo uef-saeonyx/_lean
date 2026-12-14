@@ -1,5 +1,7 @@
 import Lean
 
+set_option maxHeartbeats 0
+
 local instance (priority := high) (n : Nat) : NeZero n.succ :=
   ⟨fun h => Nat.noConfusion h⟩
 
