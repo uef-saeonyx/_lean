@@ -1,0 +1,24 @@
+name: Lean
+
+on: workflow_dispatch
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.24.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Run Lean
+        shell: bash
+        run: lean UEFLean.lean 2>&1 | tee lean.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lean-log
+          path: lean.log
