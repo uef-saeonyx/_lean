@@ -41060,3 +41060,142 @@ theorem every_vector_in_domain {n : Nat} (G : UnitaryGroup n) (gen : Nat → Num
 end UEF.Stone.UnitaryGroup
 
 end Restore52CSource
+
+section Restore52DSource
+
+namespace UEF.Ch25
+
+inductive NatPoly where
+  | const : Nat → NatPoly
+  | var : NatPoly
+  | add : NatPoly → NatPoly → NatPoly
+  | mul : NatPoly → NatPoly → NatPoly
+
+def NatPoly.eval : NatPoly → Nat → Nat
+  | .const c, _ => c
+  | .var, n => n
+  | .add p q, n => p.eval n + q.eval n
+  | .mul p q, n => p.eval n * q.eval n
+
+def procP {X : Type _} (size : X → Nat) (L : Set X) : Prop :=
+  ∃ A : Procedure X, ∃ q : NatPoly, (∀ x, A.steps x ≤ q.eval (size x)) ∧ ∀ x, A.run x = true ↔ x ∈ L
+
+def procNP {X W : Type _} (size : X → Nat) (wsize : W → Nat) (L : Set X) : Prop :=
+  ∃ V : Procedure (X × W), ∃ p : NatPoly, (∀ x w, V.steps (x, w) ≤ p.eval (size x)) ∧
+    ∀ x, x ∈ L ↔ ∃ w, wsize w ≤ p.eval (size x) ∧ V.run (x, w) = true
+
+theorem procP_sub_procNP {X W : Type _} (size : X → Nat) (wsize : W → Nat) (w₀ : W) (h₀ : wsize w₀ = 0)
+    (L : Set X) (h : procP size L) : procNP size wsize L := by
+  obtain ⟨A, q, hq, hA⟩ := h
+  refine ⟨⟨fun xw => A.run xw.1, fun xw => A.steps xw.1⟩, q, fun x _ => hq x, fun x => ?_⟩
+  constructor
+  · intro hx
+    exact ⟨w₀, h₀ ▸ Nat.zero_le _, (hA x).mpr hx⟩
+  · intro ⟨_, _, hrun⟩
+    exact (hA x).mp hrun
+
+theorem theorem_xi1_4 {X W : Type _} (size : X → Nat) (wsize : W → Nat) (L : Set X)
+    (V : Procedure (X × W)) (p : NatPoly) (hV : ∀ x w, V.steps (x, w) ≤ p.eval (size x))
+    (hL : ∀ x, x ∈ L ↔ ∃ w, wsize w ≤ p.eval (size x) ∧ V.run (x, w) = true)
+    (wstar : X → W) (cost : X → Nat) (c : Nat)
+    (l7413 : ∀ x, cost x ≤ c * (p.eval (size x) * p.eval (size x)))
+    (l7409 : ∀ x, wsize (wstar x) ≤ p.eval (size x))
+    (l7403_l7408 : ∀ x, x ∈ L → V.run (x, wstar x) = true) :
+    procP size L :=
+  ⟨⟨fun x => V.run (x, wstar x), fun x => cost x + V.steps (x, wstar x)⟩,
+    .add (.mul (.const c) (.mul p p)) p,
+    fun x => Nat.add_le_add (l7413 x) (hV x (wstar x)),
+    fun x => ⟨fun h => (hL x).mpr ⟨wstar x, l7409 x, h⟩, l7403_l7408 x⟩⟩
+
+theorem P_eq_NP_under_M {X W : Type _} (size : X → Nat) (wsize : W → Nat) (w₀ : W) (h₀ : wsize w₀ = 0)
+    (M : ∀ (L : Set X) (V : Procedure (X × W)) (p : NatPoly),
+      (∀ x w, V.steps (x, w) ≤ p.eval (size x)) →
+      (∀ x, x ∈ L ↔ ∃ w, wsize w ≤ p.eval (size x) ∧ V.run (x, w) = true) →
+      ∃ (wstar : X → W) (cost : X → Nat) (c : Nat),
+        (∀ x, cost x ≤ c * (p.eval (size x) * p.eval (size x))) ∧
+        (∀ x, wsize (wstar x) ≤ p.eval (size x)) ∧ ∀ x, x ∈ L → V.run (x, wstar x) = true) :
+    ∀ L : Set X, procP size L ↔ procNP size wsize L := by
+  intro L
+  refine ⟨procP_sub_procNP size wsize w₀ h₀ L, fun hL => ?_⟩
+  obtain ⟨V, p, hV, hLV⟩ := hL
+  obtain ⟨wstar, cost, c, h1, h2, h3⟩ := M L V p hV hLV
+  exact theorem_xi1_4 size wsize L V p hV hLV wstar cost c h1 h2 h3
+
+theorem item_9 {X W : Type _} (size : X → Nat) (wsize : W → Nat) (w₀ : W) (h₀ : wsize w₀ = 0)
+    (M : ∀ (L : Set X) (V : Procedure (X × W)) (p : NatPoly),
+      (∀ x w, V.steps (x, w) ≤ p.eval (size x)) →
+      (∀ x, x ∈ L ↔ ∃ w, wsize w ≤ p.eval (size x) ∧ V.run (x, w) = true) →
+      ∃ (wstar : X → W) (cost : X → Nat) (c : Nat),
+        (∀ x, cost x ≤ c * (p.eval (size x) * p.eval (size x))) ∧
+        (∀ x, wsize (wstar x) ≤ p.eval (size x)) ∧ ∀ x, x ∈ L → V.run (x, wstar x) = true) :
+    (∀ L : Set X, procP size L → procNP size wsize L) ∧
+      ∀ L : Set X, procP size L ↔ procNP size wsize L :=
+  ⟨procP_sub_procNP size wsize w₀ h₀, P_eq_NP_under_M size wsize w₀ h₀ M⟩
+
+end UEF.Ch25
+
+end Restore52DSource
+
+section Restore52ESource
+
+namespace UEF.Stone.UnitaryGroup
+
+open Num FiniteSpectral
+
+def smooth {α : Type _} {n : Nat} (G : UnitaryGroup n) (xs : List α) (w : α → Nat) (d : Nat)
+    (time : α → R) (x : Coordinates) : Coordinates :=
+  fun j => ⟨FiniteMeasure.integral xs w d (fun i => (G.U (time i) x j).re),
+    FiniteMeasure.integral xs w d (fun i => (G.U (time i) x j).im)⟩
+
+theorem integrable_smul {α : Type _} {n : Nat} (G : UnitaryGroup n) (xs : List α) (w : α → Nat)
+    (d : Nat) (time : α → R) (a b : Coordinates) (j : Nat) :
+    Num.C.eq (Num.C.sub (smooth G xs w d time a j) (smooth G xs w d time b j))
+      (smooth G xs w d time (fun i => Num.C.sub (a i) (b i)) j) :=
+  integral_U_sub G xs w d time a b j
+
+end UEF.Stone.UnitaryGroup
+
+namespace UEF.Stone.UnitaryGroup
+
+local instance : Sub Num.Q := ⟨Num.Q.sub⟩
+local instance (k : Nat) : OfNat Num.Q k := ⟨Num.Const.nat k⟩
+
+theorem ftc (u : Num.Q) (m : Nat) :
+    Num.Q.eq (TriangleFirst.qpow u m - 1) (TriangleFirst.telescope u m) :=
+  TriangleFirst.finite_fundamental_theorem u m
+
+end UEF.Stone.UnitaryGroup
+
+namespace UEF.Ch28
+
+open Num
+
+theorem continuation (s : Num.C) (h₀ : R.Pos s.re) (h₁ : R.Pos (R.sub s.re R.one)) :
+    Num.C.eq (Riemann.zetaFromEta s h₀ (Riemann.etaFactor_apart_right s h₁)) (Riemann.zetaDirichlet s h₁) :=
+  Riemann.zetaFromEta_dirichlet s h₀ h₁
+
+theorem ζc_entire_symm (regular : Num.C → Num.C)
+    (entire : ∀ s, ∃ d, Num.C.HasDerivAt regular d s)
+    (reflects : ∀ s, Num.C.eq (regular (Num.C.sub Num.C.one s)) (regular s)) :
+    (∀ s, ∃ d, Num.C.HasDerivAt (ζc regular) d s) ∧
+      (∀ s, Num.C.eq (ζc regular (Num.C.sub Num.C.one s)) (ζc regular s)) :=
+  ζc_entire_symm_of_regular regular entire reflects
+
+end UEF.Ch28
+
+namespace UEF.Ch26
+
+local instance : Add Num.Q := ⟨Num.Q.add⟩
+local instance : Mul Num.Q := ⟨Num.Q.mul⟩
+local instance : Sub Num.Q := ⟨Num.Q.sub⟩
+local instance (k : Nat) : OfNat Num.Q k := ⟨Num.Const.nat k⟩
+
+theorem sobolev_R3 (v0 v1 v2 v3 v4 v5 v6 : Num.Q) :
+    Num.Q.le (7 * (v0 * v0 + v1 * v1 + v2 * v2 + v3 * v3 + v4 * v4 + v5 * v5 + v6 * v6) -
+      (v0 + v1 + v2 + v3 + v4 + v5 + v6) * (v0 + v1 + v2 + v3 + v4 + v5 + v6))
+      (TriangleFirst.energy v0 v1 v2 v3 v4 v5 v6) :=
+  TriangleFirst.discrete_poincare v0 v1 v2 v3 v4 v5 v6
+
+end UEF.Ch26
+
+end Restore52ESource
