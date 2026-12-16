@@ -42113,3 +42113,306 @@ theorem step8_torsion {G : Type u} [DecidableEq G] (A : FiniteAbelianGroup G) (n
 end UEF.Ch29
 
 end TorsionGeneralSource
+
+section PartSixExactSource
+
+namespace UEF.TriangleFirst
+
+def wM : List (List Int) := toLM squaredDistance
+
+def lpowM (m : List (List Int)) : Nat → List (List Int)
+  | 0 => m
+  | k + 1 => lmul (lpowM m k) m
+
+theorem weighted_adjacency_traces :
+    (List.range 8).map (fun k => ltrace (lpowM wM k)) =
+      [0, 1614, 32130, 1421298, 43214850, 1539035586, 51050746530, 1747045312002] := by
+  decide +kernel
+
+theorem laplacian_traces :
+    (List.range 8).map (fun k => ltrace (lpowM lapM k)) =
+      [210, 8838, 423330, 21866502, 1175584050, 64514312070, 3578193808770, 199568635806726] := by
+  decide +kernel
+
+def delRC (m : List (List Int)) (i : Nat) : List (List Int) := (m.eraseIdx i).map (fun r => r.eraseIdx i)
+
+theorem every_principal_cofactor :
+    (List.range 7).map (fun i => ldet 6 (delRC lapM i)) = List.replicate 7 141640759 ∧
+      ldet 7 lapM = 0 ∧ (141640759 : Int) = 13 ^ 2 * 79 * 103 ^ 2 := by
+  decide +kernel
+
+def pairWeights : List Int := (pairsL sevenPoints).map (fun p => squaredDistance p.1 p.2)
+
+theorem edge_weight_classes :
+    pairWeights.length = 21 ∧
+      pairWeights.count 1 = 3 ∧ pairWeights.count 3 = 9 ∧ pairWeights.count 4 = 3 ∧
+      pairWeights.count 9 = 3 ∧ pairWeights.count 12 = 3 ∧
+      pairWeights.foldl (· + ·) 0 = 105 ∧
+      (3 * 1 + 9 * 3 + 3 * 4 + 3 * 9 + 3 * 12 : Int) = 105 ∧
+      squaredDistance O Ma = 1 ∧ squaredDistance O Mb = 1 ∧ squaredDistance O Mc = 1 ∧
+      squaredDistance O A = 4 ∧ squaredDistance O B = 4 ∧ squaredDistance O C = 4 ∧
+      squaredDistance A Ma = 9 ∧ squaredDistance B Mb = 9 ∧ squaredDistance C Mc = 9 ∧
+      squaredDistance A B = 12 ∧ squaredDistance B C = 12 ∧ squaredDistance C A = 12 := by
+  decide +kernel
+
+def d0M : List (List Int) :=
+  edges.map (fun e => List.ofFn (fun k : Point => if k = e.1 then -1 else if k = e.2 then 1 else 0))
+
+def insertP (x : Point) : List Point → List Point
+  | [] => [x]
+  | y :: ys => if x.val ≤ y.val then x :: y :: ys else y :: insertP x ys
+
+def sortP : List Point → List Point
+  | [] => []
+  | x :: xs => insertP x (sortP xs)
+
+def faceRow (l : List Point) : List Int :=
+  let s := sortP l
+  let a := s.getD 0 O
+  let b := s.getD 1 O
+  let c := s.getD 2 O
+  edges.map (fun e => if e = (a, b) ∨ e = (b, c) then 1 else if e = (a, c) then -1 else 0)
+
+def d1M : List (List Int) := (List.finRange 7).map (fun l => faceRow (fanoLine l))
+
+def pickCols (m : List (List Int)) (cs : List Nat) : List (List Int) := m.map (fun r => cs.map (fun c => r.getD c 0))
+
+def pickRows (m : List (List Int)) (rs : List Nat) : List (List Int) := rs.map (fun i => m.getD i [])
+
+theorem cochain_complex :
+    d0M.length = 21 ∧ d1M.length = 7 ∧
+      lmul d1M d0M = List.replicate 7 (List.replicate 7 0) ∧
+      lmul d0M ones7 = List.replicate 21 [0] ∧
+      ldet 6 (pickCols (pickRows d0M [0, 1, 2, 3, 4, 5]) [1, 2, 3, 4, 5, 6]) = 1 ∧
+      ldet 7 (pickCols d1M [0, 1, 2, 6, 7, 11, 18]) ≠ 0 ∧
+      (7 - 6 : Int) = 1 ∧ (21 - 6 - 7 : Int) = 8 ∧ (7 - 7 : Int) = 0 ∧
+      (7 - 21 + 7 : Int) = -7 ∧ (1 - 8 + 0 : Int) = -7 ∧ (21 - 6 : Int) = 15 ∧ (15 - 7 : Int) = 8 := by
+  decide +kernel
+
+theorem spectral_gap_bracket :
+    pmul [-25, 1] [-25, 1] = [625, -50, 1] ∧ (625 - 72 : Int) = 553 ∧
+      pmul [-40, 1] [-40, 1] = [1600, -80, 1] ∧ (1600 - 261 : Int) = 1339 ∧
+      (8 : Int) ^ 2 < 72 ∧ (72 : Int) < 9 ^ 2 ∧ (16 : Int) ^ 2 < 261 ∧ (261 : Int) < 17 ^ 2 ∧
+      peval [553, -50, 1] 16 = 9 ∧ peval [553, -50, 1] 17 = -8 ∧
+      peval [1339, -80, 1] 17 = 268 ∧ peval [1339, -80, 1] 23 = 28 ∧ peval [1339, -80, 1] 24 = -5 := by
+  decide +kernel
+
+end UEF.TriangleFirst
+
+end PartSixExactSource
+
+section PartSixSealSource
+
+namespace UEF.PartSix
+
+open Num
+
+def prodQ : List Q → Q
+  | [] => Q.one
+  | a :: l => Q.mul a (prodQ l)
+
+def rest : List Q → Q
+  | [] => Q.zero
+  | u :: l => Q.add u (Q.add (rest l) (Q.mul u (rest l)))
+
+theorem nonneg_add {x y : Q} (hx : Q.le Q.zero x) (hy : Q.le Q.zero y) : Q.le Q.zero (Q.add x y) :=
+  Q.le_congr (Q.add_zero Q.zero) (Q.eq_refl _) (Q.add_le_add hx hy)
+
+theorem mul_zero_right (x : Q) : Q.eq (Q.mul x Q.zero) Q.zero :=
+  Alg.proveQ [x] (Alg.e 0 * 0) 0 rfl
+
+theorem nonneg_mul {x y : Q} (hx : Q.le Q.zero x) (hy : Q.le Q.zero y) : Q.le Q.zero (Q.mul x y) :=
+  Q.le_congr (mul_zero_right x) (Q.eq_refl _) (Q.mul_le_mul_left hx hy)
+
+theorem zero_of_sum {x y : Q} (hx : Q.le Q.zero x) (hy : Q.le Q.zero y) (h : Q.eq (Q.add x y) Q.zero) :
+    Q.eq x Q.zero ∧ Q.eq y Q.zero :=
+  have lx : Q.le x Q.zero := Q.le_congr (Q.add_zero x) h (Q.add_le_add (Q.le_refl x) hy)
+  have ly : Q.le y Q.zero :=
+    Q.le_congr (Q.add_zero y) (Q.eq_trans (Q.add_comm y x) h) (Q.add_le_add (Q.le_refl y) hx)
+  ⟨K7x.le_antisymm' lx hx, K7x.le_antisymm' ly hy⟩
+
+theorem prod_shift : ∀ l : List Q,
+    Q.eq (prodQ (l.map (fun u => Q.add Q.one u))) (Q.add Q.one (rest l))
+  | [] => Q.eq_symm (Q.add_zero Q.one)
+  | u :: l => by
+    show Q.eq (Q.mul (Q.add Q.one u) (prodQ (l.map (fun u => Q.add Q.one u))))
+      (Q.add Q.one (Q.add u (Q.add (rest l) (Q.mul u (rest l)))))
+    exact Q.eq_trans (Q.mul_congr (Q.eq_refl _) (prod_shift l))
+      (Alg.proveQ [u, rest l] ((1 + Alg.e 0) * (1 + Alg.e 1))
+        (1 + (Alg.e 0 + (Alg.e 1 + Alg.e 0 * Alg.e 1))) rfl)
+
+theorem rest_nonneg_zero : ∀ l : List Q, (∀ u, u ∈ l → Q.le Q.zero u) →
+    Q.le Q.zero (rest l) ∧ (Q.eq (rest l) Q.zero ↔ ∀ u, u ∈ l → Q.eq u Q.zero)
+  | [], _ => ⟨Q.le_refl _, ⟨(fun _ _ h => nomatch h), (fun _ => Q.eq_refl _)⟩⟩
+  | u :: l, h => by
+    have hu : Q.le Q.zero u := h u (List.Mem.head l)
+    have ih := rest_nonneg_zero l (fun v hv => h v (List.Mem.tail u hv))
+    have inner : Q.le Q.zero (Q.add (rest l) (Q.mul u (rest l))) := nonneg_add ih.1 (nonneg_mul hu ih.1)
+    refine ⟨nonneg_add hu inner, fun e => ?_, fun all => ?_⟩
+    · have z1 := zero_of_sum hu inner e
+      have z2 := zero_of_sum ih.1 (nonneg_mul hu ih.1) z1.2
+      intro v hv
+      cases hv with
+      | head => exact z1.1
+      | tail _ hv' => exact ih.2.mp z2.1 v hv'
+    · have u0 : Q.eq u Q.zero := all u (List.Mem.head l)
+      have r0 : Q.eq (rest l) Q.zero := ih.2.mpr (fun v hv => all v (List.Mem.tail u hv))
+      exact Q.eq_trans (Q.add_congr u0 (Q.add_congr r0 (Q.mul_congr u0 r0))) (by decide)
+
+theorem one_add_eq_one {x : Q} (h : Q.eq (Q.add Q.one x) Q.one) : Q.eq x Q.zero :=
+  Q.eq_trans (Q.eq_symm (Alg.proveQ [x] ((1 + Alg.e 0) - 1) (Alg.e 0) rfl))
+    (Q.eq_trans (Q.sub_congr h (Q.eq_refl Q.one)) (by decide))
+
+theorem prod_one_iff (l : List Q) (h : ∀ u, u ∈ l → Q.le Q.zero u) :
+    Q.eq (prodQ (l.map (fun u => Q.add Q.one u))) Q.one ↔ ∀ u, u ∈ l → Q.eq u Q.zero := by
+  have r := rest_nonneg_zero l h
+  constructor
+  · intro e
+    exact r.2.mp (one_add_eq_one (Q.eq_trans (Q.eq_symm (prod_shift l)) e))
+  · intro all
+    exact Q.eq_trans (prod_shift l) (Q.eq_trans (Q.add_congr (Q.eq_refl _) (r.2.mpr all)) (Q.add_zero Q.one))
+
+def weighted (k z : Q) : Q := Q.mul k (Q.mul z z)
+
+theorem weighted_nonneg {k : Q} (hk : Q.lt Q.zero k) (z : Q) : Q.le Q.zero (weighted k z) :=
+  nonneg_mul (QO.pos_le hk) (K7x.sq_nonneg z)
+
+theorem weighted_zero_iff {k : Q} (hk : Q.lt Q.zero k) (z : Q) :
+    Q.eq (weighted k z) Q.zero ↔ Q.eq z Q.zero := by
+  constructor
+  · intro e
+    cases Q.mul_eq_zero e with
+    | inl h => exact absurd h (QO.pos_ne hk)
+    | inr h =>
+      cases Q.mul_eq_zero h with
+      | inl h1 => exact h1
+      | inr h1 => exact h1
+  · intro e
+    exact Q.eq_trans (Q.mul_congr (Q.eq_refl k) (Q.mul_congr e e))
+      (Q.eq_trans (Q.mul_congr (Q.eq_refl k) (by decide)) (mul_zero_right k))
+
+def sealFactors : List (Q × Q) → List Q
+  | [] => []
+  | p :: ps => weighted p.1 p.2 :: sealFactors ps
+
+theorem seal_factor_mem : ∀ {ps : List (Q × Q)} {u : Q}, u ∈ sealFactors ps →
+    ∃ p, p ∈ ps ∧ u = weighted p.1 p.2
+  | [], _, h => nomatch h
+  | p :: ps, u, h => by
+    have h' : u ∈ weighted p.1 p.2 :: sealFactors ps := h
+    cases h' with
+    | head => exact ⟨p, List.Mem.head ps, rfl⟩
+    | tail _ ht =>
+      obtain ⟨q, hq, e⟩ := seal_factor_mem ht
+      exact ⟨q, List.Mem.tail p hq, e⟩
+
+theorem seal_factor_of : ∀ {ps : List (Q × Q)} {q : Q × Q}, q ∈ ps → weighted q.1 q.2 ∈ sealFactors ps
+  | [], _, h => nomatch h
+  | p :: ps, q, h => by
+    show weighted q.1 q.2 ∈ weighted p.1 p.2 :: sealFactors ps
+    cases h with
+    | head => exact List.Mem.head _
+    | tail _ ht => exact List.Mem.tail _ (seal_factor_of ht)
+
+theorem product_seal (ps : List (Q × Q)) (hk : ∀ p, p ∈ ps → Q.lt Q.zero p.1) :
+    Q.eq (prodQ ((sealFactors ps).map (fun u => Q.add Q.one u))) Q.one ↔
+      ∀ p, p ∈ ps → Q.eq p.2 Q.zero := by
+  have nn : ∀ u, u ∈ sealFactors ps → Q.le Q.zero u := fun u hu => by
+    obtain ⟨p, hp, e⟩ := seal_factor_mem hu
+    rw [e]
+    exact weighted_nonneg (hk p hp) p.2
+  refine (prod_one_iff _ nn).trans ⟨fun all p hp => ?_, fun all u hu => ?_⟩
+  · exact (weighted_zero_iff (hk p hp) p.2).mp (all _ (seal_factor_of hp))
+  · obtain ⟨p, hp, e⟩ := seal_factor_mem hu
+    rw [e]
+    exact (weighted_zero_iff (hk p hp) p.2).mpr (all p hp)
+
+def sumSq : List Q → Q
+  | [] => Q.zero
+  | r :: l => Q.add (Q.mul r r) (sumSq l)
+
+theorem square_zero {r : Q} (h : Q.eq (Q.mul r r) Q.zero) : Q.eq r Q.zero :=
+  match Q.mul_eq_zero h with
+  | .inl h1 => h1
+  | .inr h1 => h1
+
+theorem residual_zero_iff : ∀ l : List Q,
+    Q.le Q.zero (sumSq l) ∧ (Q.eq (sumSq l) Q.zero ↔ ∀ r, r ∈ l → Q.eq r Q.zero)
+  | [] => ⟨Q.le_refl _, ⟨(fun _ _ h => nomatch h), (fun _ => Q.eq_refl _)⟩⟩
+  | r :: l => by
+    have ih := residual_zero_iff l
+    have sq := K7x.sq_nonneg r
+    refine ⟨nonneg_add sq ih.1, fun e => ?_, fun all => ?_⟩
+    · have z := zero_of_sum sq ih.1 e
+      intro v hv
+      cases hv with
+      | head => exact square_zero z.1
+      | tail _ hv' => exact ih.2.mp z.2 v hv'
+    · have r0 : Q.eq r Q.zero := all r (List.Mem.head l)
+      have s0 : Q.eq (sumSq l) Q.zero := ih.2.mpr (fun v hv => all v (List.Mem.tail r hv))
+      exact Q.eq_trans (Q.add_congr (Q.mul_congr r0 r0) s0) (by decide)
+
+end UEF.PartSix
+
+end PartSixSealSource
+
+section RatioMotionSource
+
+namespace UEF
+
+open Num
+
+def motion (a b : Q) (t p : ExactLocus) : ExactLocus :=
+  (Q.add (Q.sub (Q.mul a p.1) (Q.mul b p.2)) t.1,
+   Q.add (Q.add (Q.mul b p.1) (Q.mul (Q.sub a b) p.2)) t.2)
+
+def motionScale (a b : Q) : Q := Q.add (Q.sub (Q.mul a a) (Q.mul a b)) (Q.mul b b)
+
+theorem motion_scales (a b : Q) (t p q : ExactLocus) :
+    Q.eq (locusDistanceSq (motion a b t p) (motion a b t q))
+      (Q.mul (motionScale a b) (locusDistanceSq p q)) :=
+  Alg.proveQ [a, b, t.1, t.2, p.1, p.2, q.1, q.2]
+    (((Alg.e 0 * Alg.e 4 - Alg.e 1 * Alg.e 5 + Alg.e 2) - (Alg.e 0 * Alg.e 6 - Alg.e 1 * Alg.e 7 + Alg.e 2)) *
+        ((Alg.e 0 * Alg.e 4 - Alg.e 1 * Alg.e 5 + Alg.e 2) - (Alg.e 0 * Alg.e 6 - Alg.e 1 * Alg.e 7 + Alg.e 2)) -
+      ((Alg.e 0 * Alg.e 4 - Alg.e 1 * Alg.e 5 + Alg.e 2) - (Alg.e 0 * Alg.e 6 - Alg.e 1 * Alg.e 7 + Alg.e 2)) *
+        ((Alg.e 1 * Alg.e 4 + (Alg.e 0 - Alg.e 1) * Alg.e 5 + Alg.e 3) -
+          (Alg.e 1 * Alg.e 6 + (Alg.e 0 - Alg.e 1) * Alg.e 7 + Alg.e 3)) +
+      ((Alg.e 1 * Alg.e 4 + (Alg.e 0 - Alg.e 1) * Alg.e 5 + Alg.e 3) -
+          (Alg.e 1 * Alg.e 6 + (Alg.e 0 - Alg.e 1) * Alg.e 7 + Alg.e 3)) *
+        ((Alg.e 1 * Alg.e 4 + (Alg.e 0 - Alg.e 1) * Alg.e 5 + Alg.e 3) -
+          (Alg.e 1 * Alg.e 6 + (Alg.e 0 - Alg.e 1) * Alg.e 7 + Alg.e 3)))
+    ((Alg.e 0 * Alg.e 0 - Alg.e 0 * Alg.e 1 + Alg.e 1 * Alg.e 1) *
+      ((Alg.e 4 - Alg.e 6) * (Alg.e 4 - Alg.e 6) - (Alg.e 4 - Alg.e 6) * (Alg.e 5 - Alg.e 7) +
+        (Alg.e 5 - Alg.e 7) * (Alg.e 5 - Alg.e 7)))
+    (by decide +kernel)
+
+def movedSeven (a b : Q) (t : ExactLocus) (i : Point) : ExactLocus := motion a b t (exactSeedLocus i)
+
+theorem everything_moves_ratio_stays (a b : Q) (t : ExactLocus) (i j k l : Point) :
+    Q.eq (Q.mul (locusDistanceSq (movedSeven a b t i) (movedSeven a b t j))
+        (locusDistanceSq (exactSeedLocus k) (exactSeedLocus l)))
+      (Q.mul (locusDistanceSq (movedSeven a b t k) (movedSeven a b t l))
+        (locusDistanceSq (exactSeedLocus i) (exactSeedLocus j))) :=
+  Q.eq_trans (Q.mul_congr (motion_scales a b t _ _) (Q.eq_refl _))
+    (Q.eq_trans
+      (Alg.proveQ [motionScale a b, locusDistanceSq (exactSeedLocus i) (exactSeedLocus j),
+          locusDistanceSq (exactSeedLocus k) (exactSeedLocus l)]
+        ((Alg.e 0 * Alg.e 1) * Alg.e 2) ((Alg.e 0 * Alg.e 2) * Alg.e 1) rfl)
+      (Q.mul_congr (Q.eq_symm (motion_scales a b t _ _)) (Q.eq_refl _)))
+
+theorem everything_moves_ratio_stays_moved (a b a' b' : Q) (t t' : ExactLocus) (i j k l : Point) :
+    Q.eq (Q.mul (locusDistanceSq (movedSeven a b t i) (movedSeven a b t j))
+        (locusDistanceSq (movedSeven a' b' t' k) (movedSeven a' b' t' l)))
+      (Q.mul (locusDistanceSq (movedSeven a b t k) (movedSeven a b t l))
+        (locusDistanceSq (movedSeven a' b' t' i) (movedSeven a' b' t' j))) :=
+  Q.eq_trans (Q.mul_congr (motion_scales a b t _ _) (motion_scales a' b' t' _ _))
+    (Q.eq_trans
+      (Alg.proveQ [motionScale a b, motionScale a' b',
+          locusDistanceSq (exactSeedLocus i) (exactSeedLocus j),
+          locusDistanceSq (exactSeedLocus k) (exactSeedLocus l)]
+        ((Alg.e 0 * Alg.e 2) * (Alg.e 1 * Alg.e 3)) ((Alg.e 0 * Alg.e 3) * (Alg.e 1 * Alg.e 2)) rfl)
+      (Q.mul_congr (Q.eq_symm (motion_scales a b t _ _)) (Q.eq_symm (motion_scales a' b' t' _ _))))
+
+end UEF
+
+end RatioMotionSource
