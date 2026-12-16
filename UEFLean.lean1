@@ -1,3 +1,6 @@
+------------------------------
+------- UEFLean.lean1 --------
+------------------------------
 import Lean
 
 set_option maxHeartbeats 0
@@ -27489,7 +27492,7 @@ end UEF.Elliptic
 
 namespace UEF.Ch29
 
-theorem step9_torsion (m p : Nat) (hp : IntegralPlane.Prime p) (hm : ¬ p ∣ m)
+theorem step9_torsion_cyclic (m p : Nat) (hp : IntegralPlane.Prime p) (hm : ¬ p ∣ m)
     (x : Fin m) (hx : CyclicTorsion.Kernel m p x) : x.val = 0 :=
   CyclicTorsion.no_prime_torsion m p hp hm x hx
 
@@ -27497,7 +27500,7 @@ end UEF.Ch29
 
 namespace UEF.Ch29
 
-theorem step8_torsion (m n : Nat) (hm : 0 < m) :
+theorem step8_torsion_cyclic (m n : Nat) (hm : 0 < m) :
     ∃ g : Nat, ∃ ker rep : Fin g → Fin m,
       (∀ i, CyclicTorsion.Kernel m n (ker i)) ∧
       (∀ x, CyclicTorsion.Kernel m n x → ∃ i, ker i = x) ∧
@@ -41463,3 +41466,650 @@ theorem sobolev_R3 (v0 v1 v2 v3 v4 v5 v6 : Num.Q) :
 end UEF.Ch26
 
 end Restore52ESource
+
+section TorsionGeneralSource
+
+namespace UEF.Ch29
+
+universe u
+
+structure FiniteAbelianGroup (G : Type u) where
+  add : G → G → G
+  zero : G
+  neg : G → G
+  add_assoc : ∀ a b c, add (add a b) c = add a (add b c)
+  add_comm : ∀ a b, add a b = add b a
+  zero_add : ∀ a, add zero a = a
+  neg_add : ∀ a, add (neg a) a = zero
+  elements : List G
+  nodup : elements.Nodup
+  complete : ∀ a, a ∈ elements
+
+namespace FiniteAbelianGroup
+
+variable {G : Type u} (A : FiniteAbelianGroup G)
+
+def card : Nat := A.elements.length
+
+def smul : Nat → G → G
+  | 0, _ => A.zero
+  | n + 1, x => A.add (smul n x) x
+
+def sumL : List G → G
+  | [] => A.zero
+  | a :: l => A.add a (sumL l)
+
+theorem add_zero (a : G) : A.add a A.zero = a :=
+  (A.add_comm a A.zero).trans (A.zero_add a)
+
+theorem add_neg (a : G) : A.add a (A.neg a) = A.zero :=
+  (A.add_comm a (A.neg a)).trans (A.neg_add a)
+
+theorem left_comm (a b c : G) : A.add a (A.add b c) = A.add b (A.add a c) := by
+  rw [← A.add_assoc, A.add_comm a b, A.add_assoc]
+
+theorem smul_add (n : Nat) (x : G) : ∀ m, A.smul (n + m) x = A.add (A.smul n x) (A.smul m x)
+  | 0 => (A.add_zero (A.smul n x)).symm
+  | m + 1 => by
+    show A.add (A.smul (n + m) x) x = A.add (A.smul n x) (A.add (A.smul m x) x)
+    rw [smul_add n x m, A.add_assoc]
+
+theorem smul_one (x : G) : A.smul 1 x = x := A.zero_add x
+
+theorem vanish {m : Nat} {x : G} (hm : A.smul m x = A.zero) : ∀ k, A.smul (m * k) x = A.zero
+  | 0 => by rw [Nat.mul_zero]; rfl
+  | k + 1 => by
+    rw [Nat.mul_succ, A.smul_add, vanish hm k, hm, A.zero_add]
+
+theorem vanish_pair {m : Nat} {x : G} (hm : A.smul m x = A.zero) (k j : Nat) :
+    A.smul (m * k + 0 * j) x = A.zero := by
+  rw [Nat.zero_mul, Nat.add_zero, A.vanish hm k]
+
+theorem sum_shift (x : G) : ∀ l : List G,
+    A.sumL (l.map (A.add x)) = A.add (A.smul l.length x) (A.sumL l)
+  | [] => (A.zero_add A.zero).symm
+  | a :: l => by
+    show A.add (A.add x a) (A.sumL (l.map (A.add x))) = A.add (A.add (A.smul l.length x) x) (A.add a (A.sumL l))
+    rw [sum_shift x l, A.add_assoc, A.left_comm a, ← A.add_assoc, A.add_comm x]
+
+theorem mem_tail_of_ne {a b : G} {l : List G} (h : b ∈ a :: l) (hab : ¬ a = b) : b ∈ l :=
+  match h with
+  | .head _ => absurd rfl hab
+  | .tail _ h' => h'
+
+theorem shift_iff (x a c : G) : A.add x a = c → a = A.add (A.neg x) c := fun h => by
+  rw [← h, ← A.add_assoc, A.neg_add, A.zero_add]
+
+theorem shift_back (x a c : G) : a = A.add (A.neg x) c → A.add x a = c := fun h => by
+  rw [h, ← A.add_assoc, A.add_neg, A.zero_add]
+
+variable [DecidableEq G]
+
+def cnt (b : G) : List G → Nat
+  | [] => 0
+  | a :: l => (if a = b then 1 else 0) + cnt b l
+
+def erase1 (b : G) : List G → List G
+  | [] => []
+  | a :: l => if a = b then l else a :: erase1 b l
+
+theorem mem_of_cnt_pos {b : G} : ∀ {l : List G}, 0 < cnt b l → b ∈ l
+  | [], h => absurd h (Nat.lt_irrefl 0)
+  | a :: l, h =>
+    if hab : a = b then hab ▸ List.Mem.head l
+    else by
+      have e : cnt b (a :: l) = cnt b l := by
+        show (if a = b then 1 else 0) + cnt b l = cnt b l
+        rw [if_neg hab, Nat.zero_add]
+      rw [e] at h
+      exact List.Mem.tail a (mem_of_cnt_pos h)
+
+theorem sum_erase {b : G} : ∀ {l : List G}, b ∈ l → A.sumL l = A.add b (A.sumL (erase1 b l))
+  | [], h => nomatch h
+  | a :: l, h =>
+    if hab : a = b then by
+      show A.add a (A.sumL l) = A.add b (A.sumL (if a = b then l else a :: erase1 b l))
+      rw [if_pos hab, hab]
+    else by
+      show A.add a (A.sumL l) = A.add b (A.sumL (if a = b then l else a :: erase1 b l))
+      rw [if_neg hab]
+      show A.add a (A.sumL l) = A.add b (A.add a (A.sumL (erase1 b l)))
+      rw [sum_erase (mem_tail_of_ne h hab), A.left_comm]
+
+theorem cnt_erase {b : G} : ∀ {l : List G}, b ∈ l → ∀ c,
+    cnt c (erase1 b l) + (if b = c then 1 else 0) = cnt c l
+  | [], h, _ => nomatch h
+  | a :: l, h, c =>
+    if hab : a = b then by
+      show cnt c (if a = b then l else a :: erase1 b l) + (if b = c then 1 else 0) =
+        (if a = c then 1 else 0) + cnt c l
+      rw [if_pos hab, hab]
+      exact Nat.add_comm _ _
+    else by
+      show cnt c (if a = b then l else a :: erase1 b l) + (if b = c then 1 else 0) =
+        (if a = c then 1 else 0) + cnt c l
+      rw [if_neg hab]
+      show ((if a = c then 1 else 0) + cnt c (erase1 b l)) + (if b = c then 1 else 0) =
+        (if a = c then 1 else 0) + cnt c l
+      rw [Nat.add_assoc, cnt_erase (mem_tail_of_ne h hab) c]
+
+theorem cnt_self_pos (a : G) (l : List G) : 0 < cnt a (a :: l) := by
+  show 0 < (if a = a then 1 else 0) + cnt a l
+  rw [if_pos rfl, Nat.add_comm]
+  exact Nat.succ_pos _
+
+theorem sum_eq_of_cnt : ∀ (l1 l2 : List G), (∀ c, cnt c l1 = cnt c l2) → A.sumL l1 = A.sumL l2
+  | [], [], _ => rfl
+  | [], a :: l2, h => absurd ((h a).symm ▸ cnt_self_pos a l2 : 0 < cnt a []) (Nat.lt_irrefl 0)
+  | a :: l1, l2, h => by
+    have ha : a ∈ l2 := mem_of_cnt_pos ((h a) ▸ cnt_self_pos a l1)
+    have rest : ∀ c, cnt c l1 = cnt c (erase1 a l2) := fun c => by
+      have e1 := h c
+      have e2 := cnt_erase ha c
+      have e3 : (if a = c then 1 else 0) + cnt c l1 = (if a = c then 1 else 0) + cnt c (erase1 a l2) := by
+        rw [Nat.add_comm _ (cnt c (erase1 a l2)), e2]
+        exact e1
+      exact UEF.Num.N.add_left_cancel e3
+    show A.add a (A.sumL l1) = A.sumL l2
+    rw [sum_eq_of_cnt l1 (erase1 a l2) rest, ← A.sum_erase ha]
+
+theorem cnt_not_mem {b : G} : ∀ {l : List G}, ¬ b ∈ l → cnt b l = 0
+  | [], _ => rfl
+  | a :: l, h => by
+    have hab : ¬ a = b := fun e => h (e ▸ List.Mem.head l)
+    show (if a = b then 1 else 0) + cnt b l = 0
+    rw [if_neg hab, Nat.zero_add]
+    exact cnt_not_mem (fun hm => h (List.Mem.tail a hm))
+
+theorem cnt_nodup {b : G} : ∀ {l : List G}, l.Nodup → b ∈ l → cnt b l = 1
+  | [], _, h => nomatch h
+  | a :: l, .cons hne hl, h =>
+    if hab : a = b then by
+      show (if a = b then 1 else 0) + cnt b l = 1
+      rw [if_pos hab]
+      have hn : ¬ b ∈ l := fun hm => hne b hm hab
+      rw [cnt_not_mem hn]
+    else by
+      show (if a = b then 1 else 0) + cnt b l = 1
+      rw [if_neg hab, Nat.zero_add]
+      exact cnt_nodup hl (mem_tail_of_ne h hab)
+
+theorem cnt_map_shift (x c : G) : ∀ l : List G, cnt c (l.map (A.add x)) = cnt (A.add (A.neg x) c) l
+  | [] => rfl
+  | a :: l => by
+    show (if A.add x a = c then 1 else 0) + cnt c (l.map (A.add x)) =
+      (if a = A.add (A.neg x) c then 1 else 0) + cnt (A.add (A.neg x) c) l
+    rw [cnt_map_shift x c l]
+    exact if h1 : A.add x a = c then by
+      rw [if_pos h1, if_pos (A.shift_iff x a c h1)]
+    else by
+      rw [if_neg h1, if_neg (fun h2 => h1 (A.shift_back x a c h2))]
+
+theorem card_smul (x : G) : A.smul A.card x = A.zero := by
+  have same : A.sumL (A.elements.map (A.add x)) = A.sumL A.elements :=
+    A.sum_eq_of_cnt _ _ fun c => by
+      rw [A.cnt_map_shift x c, cnt_nodup A.nodup (A.complete _), cnt_nodup A.nodup (A.complete _)]
+  rw [A.sum_shift x] at same
+  have e : A.add (A.add (A.smul A.elements.length x) (A.sumL A.elements)) (A.neg (A.sumL A.elements)) =
+      A.add (A.sumL A.elements) (A.neg (A.sumL A.elements)) :=
+    congrArg (fun y => A.add y (A.neg (A.sumL A.elements))) same
+  rw [A.add_assoc, A.add_neg, A.add_zero] at e
+  exact e
+
+def fil (P : G → Prop) [DecidablePred P] : List G → List G
+  | [] => []
+  | a :: l => if P a then a :: fil P l else fil P l
+
+def sumN : List Nat → Nat
+  | [] => 0
+  | a :: l => a + sumN l
+
+omit [DecidableEq G] in
+theorem length_map_own (g : G → G) : ∀ l : List G, (l.map g).length = l.length
+  | [] => rfl
+  | _ :: l => congrArg (· + 1) (length_map_own g l)
+
+theorem cnt_fil (P : G → Prop) [DecidablePred P] (b : G) :
+    ∀ l : List G, cnt b (fil P l) = if P b then cnt b l else 0
+  | [] => if hb : P b then by rw [if_pos hb]; rfl else by rw [if_neg hb]; rfl
+  | a :: l =>
+    if hPa : P a then by
+      show cnt b (if P a then a :: fil P l else fil P l) = _
+      rw [if_pos hPa]
+      show (if a = b then 1 else 0) + cnt b (fil P l) = _
+      rw [cnt_fil P b l]
+      exact if hb : P b then by
+        rw [if_pos hb, if_pos hb]; rfl
+      else by
+        have hab : ¬ a = b := fun e => hb (e ▸ hPa)
+        rw [if_neg hb, if_neg hb, if_neg hab]
+    else by
+      show cnt b (if P a then a :: fil P l else fil P l) = _
+      rw [if_neg hPa, cnt_fil P b l]
+      exact if hb : P b then by
+        have hab : ¬ a = b := fun e => hPa (e ▸ hb)
+        rw [if_pos hb, if_pos hb]
+        show cnt b l = (if a = b then 1 else 0) + cnt b l
+        rw [if_neg hab, Nat.zero_add]
+      else by rw [if_neg hb, if_neg hb]
+
+theorem cnt_elements (b : G) : cnt b A.elements = 1 := cnt_nodup A.nodup (A.complete b)
+
+theorem cnt_fil_elements (P : G → Prop) [DecidablePred P] (b : G) :
+    cnt b (fil P A.elements) = if P b then 1 else 0 := by
+  rw [cnt_fil, A.cnt_elements]
+
+theorem cnt_pos_of_mem {b : G} : ∀ {l : List G}, b ∈ l → 0 < cnt b l
+  | _ :: l, .head _ => cnt_self_pos b l
+  | a :: l, .tail _ h => by
+    show 0 < (if a = b then 1 else 0) + cnt b l
+    exact Nat.lt_of_lt_of_le (cnt_pos_of_mem h) (Nat.le_add_left _ _)
+
+theorem mem_fil {P : G → Prop} [DecidablePred P] {b : G} {l : List G} (h : b ∈ fil P l) : P b :=
+  if hb : P b then hb else by
+    have pos := cnt_pos_of_mem h
+    rw [cnt_fil, if_neg hb] at pos
+    exact absurd pos (Nat.lt_irrefl 0)
+
+omit [DecidableEq G] in
+theorem map_congr_own (g h : G → Nat) (e : ∀ y, g y = h y) : ∀ vs : List G, vs.map g = vs.map h
+  | [] => rfl
+  | y :: vs => by rw [List.map_cons, List.map_cons, e y, map_congr_own g h e vs]
+
+theorem length_erase {b : G} : ∀ {l : List G}, b ∈ l → (erase1 b l).length + 1 = l.length
+  | [], h => nomatch h
+  | a :: l, h =>
+    if hab : a = b then by
+      show (if a = b then l else a :: erase1 b l).length + 1 = l.length + 1
+      rw [if_pos hab]
+    else by
+      show (if a = b then l else a :: erase1 b l).length + 1 = l.length + 1
+      rw [if_neg hab]
+      exact congrArg (· + 1) (length_erase (mem_tail_of_ne h hab))
+
+theorem length_eq_of_cnt : ∀ (l1 l2 : List G), (∀ c, cnt c l1 = cnt c l2) → l1.length = l2.length
+  | [], [], _ => rfl
+  | [], a :: l2, h => absurd ((h a).symm ▸ cnt_self_pos a l2 : 0 < cnt a []) (Nat.lt_irrefl 0)
+  | a :: l1, l2, h => by
+    have ha : a ∈ l2 := mem_of_cnt_pos ((h a) ▸ cnt_self_pos a l1)
+    have rest : ∀ c, cnt c l1 = cnt c (erase1 a l2) := fun c => by
+      have e1 := h c
+      have e2 := cnt_erase ha c
+      have e3 : (if a = c then 1 else 0) + cnt c l1 = (if a = c then 1 else 0) + cnt c (erase1 a l2) := by
+        rw [Nat.add_comm _ (cnt c (erase1 a l2)), e2]
+        exact e1
+      exact UEF.Num.N.add_left_cancel e3
+    show l1.length + 1 = l2.length
+    rw [length_eq_of_cnt l1 (erase1 a l2) rest]
+    exact length_erase ha
+
+omit [DecidableEq G] in
+theorem sumN_zero : ∀ (vs : List G), sumN (vs.map (fun _ => 0)) = 0
+  | [] => rfl
+  | _ :: vs => by show 0 + sumN _ = 0; rw [Nat.zero_add]; exact sumN_zero vs
+
+omit [DecidableEq G] in
+theorem sumN_add (g h : G → Nat) : ∀ (vs : List G),
+    sumN (vs.map (fun y => g y + h y)) = sumN (vs.map g) + sumN (vs.map h)
+  | [] => rfl
+  | y :: vs => by
+    show (g y + h y) + sumN _ = (g y + sumN _) + (h y + sumN _)
+    rw [sumN_add g h vs, Nat.add_assoc, Nat.add_assoc, Nat.add_left_comm (h y)]
+
+theorem sumN_indicator (b : G) : ∀ (vs : List G), sumN (vs.map (fun y => if y = b then 1 else 0)) = cnt b vs
+  | [] => rfl
+  | y :: vs => congrArg ((if y = b then 1 else 0) + ·) (sumN_indicator b vs)
+
+omit [DecidableEq G] in
+theorem sumN_const (g : G → Nat) (s : Nat) : ∀ (vs : List G), (∀ y ∈ vs, g y = s) →
+    sumN (vs.map g) = s * vs.length
+  | [], _ => rfl
+  | y :: vs, h => by
+    show g y + sumN _ = s * (vs.length + 1)
+    rw [h y (List.Mem.head vs), sumN_const g s vs (fun z hz => h z (List.Mem.tail y hz)), Nat.mul_succ,
+      Nat.add_comm]
+
+theorem fiber_cons (f : G → G) (y a : G) (l : List G) :
+    (fil (fun x => y = f x) (a :: l)).length = (if y = f a then 1 else 0) + (fil (fun x => y = f x) l).length :=
+  if h : y = f a then by
+    show (if y = f a then a :: fil _ l else fil _ l).length = _
+    rw [if_pos h, if_pos h, Nat.add_comm]; rfl
+  else by
+    show (if y = f a then a :: fil _ l else fil _ l).length = _
+    rw [if_neg h, if_neg h, Nat.zero_add]
+
+theorem count_by_fibers (f : G → G) (vs : List G) : ∀ (l : List G), (∀ x ∈ l, cnt (f x) vs = 1) →
+    l.length = sumN (vs.map (fun y => (fil (fun x => y = f x) l).length))
+  | [], _ => (sumN_zero vs).symm
+  | a :: l, h => by
+    have rest := count_by_fibers f vs l (fun x hx => h x (List.Mem.tail a hx))
+    have split : sumN (vs.map (fun y => (fil (fun x => y = f x) (a :: l)).length)) =
+        sumN (vs.map (fun y => (if y = f a then 1 else 0) + (fil (fun x => y = f x) l).length)) :=
+      congrArg sumN (map_congr_own _ _ (fun y => fiber_cons f y a l) vs)
+    rw [split, sumN_add, sumN_indicator, h a (List.Mem.head l), ← rest]
+    exact Nat.add_comm _ _
+
+omit [DecidableEq G] in
+theorem smul_hom (n : Nat) (a b : G) : A.smul n (A.add a b) = A.add (A.smul n a) (A.smul n b) := by
+  induction n with
+  | zero => exact (A.zero_add A.zero).symm
+  | succ n ih =>
+    show A.add (A.smul n (A.add a b)) (A.add a b) = A.add (A.add (A.smul n a) a) (A.add (A.smul n b) b)
+    rw [ih, A.add_assoc, A.add_assoc, A.left_comm (A.smul n b) a]
+
+omit [DecidableEq G] in
+theorem smul_zero (n : Nat) : A.smul n A.zero = A.zero := by
+  induction n with
+  | zero => rfl
+  | succ n ih => show A.add (A.smul n A.zero) A.zero = A.zero; rw [ih, A.add_zero]
+
+omit [DecidableEq G] in
+theorem inverse_unique {a b : G} (h : A.add a b = A.zero) : a = A.neg b := by
+  have e := congrArg (fun y => A.add y (A.neg b)) h
+  have e' : A.add (A.add a b) (A.neg b) = A.add A.zero (A.neg b) := e
+  rw [A.add_assoc, A.add_neg, A.add_zero, A.zero_add] at e'
+  exact e'
+
+omit [DecidableEq G] in
+theorem smul_neg (n : Nat) (a : G) : A.smul n (A.neg a) = A.neg (A.smul n a) :=
+  A.inverse_unique (by rw [← A.smul_hom, A.neg_add, A.smul_zero])
+
+omit [DecidableEq G] in
+theorem neg_neg (a : G) : A.neg (A.neg a) = a :=
+  (A.inverse_unique (A.add_neg a)).symm
+
+omit [DecidableEq G] in
+theorem neg_add_distrib (a b : G) : A.neg (A.add a b) = A.add (A.neg a) (A.neg b) :=
+  (A.inverse_unique (by
+    rw [A.add_assoc, A.left_comm (A.neg b) a b, A.neg_add, A.add_zero, A.neg_add])).symm
+
+def isImage (n : Nat) (y : G) : Bool := A.elements.any (fun z => decide (A.smul n z = y))
+
+omit [DecidableEq G] in
+theorem any_true {P : G → Prop} [DecidablePred P] : ∀ {l : List G}, l.any (fun z => decide (P z)) = true → ∃ z, P z
+  | [], h => Bool.noConfusion h
+  | a :: l, h =>
+    if ha : P a then ⟨a, ha⟩ else by
+      have h' : (decide (P a) || l.any (fun z => decide (P z))) = true := h
+      rw [decide_eq_false ha, Bool.false_or] at h'
+      exact any_true h'
+
+omit [DecidableEq G] in
+theorem any_of_mem {P : G → Prop} [DecidablePred P] {z : G} (hz : P z) : ∀ {l : List G}, z ∈ l →
+    l.any (fun z => decide (P z)) = true
+  | _ :: _, .head _ => by
+    show (decide (P z) || _) = true
+    rw [decide_eq_true hz, Bool.true_or]
+  | a :: _, .tail _ h => by
+    show (decide (P a) || _) = true
+    rw [any_of_mem hz h, Bool.or_true]
+
+theorem isImage_iff_mp (n : Nat) (y : G) (h : A.isImage n y = true) : ∃ z, A.smul n z = y := any_true h
+
+theorem isImage_of (n : Nat) (z : G) : A.isImage n (A.smul n z) = true :=
+  any_of_mem (P := fun z' => A.smul n z' = A.smul n z) rfl (A.complete z)
+
+def kernelList (n : Nat) : List G := fil (fun x => A.zero = A.smul n x) A.elements
+
+def imageList (n : Nat) : List G := fil (fun y => A.isImage n y = true) A.elements
+
+theorem kernel_fiber (n : Nat) (y : G) (hy : y ∈ A.imageList n) :
+    (fil (fun x => y = A.smul n x) A.elements).length = (A.kernelList n).length := by
+  obtain ⟨x0, hx0⟩ := A.isImage_iff_mp n y (mem_fil (P := fun y => A.isImage n y = true) hy)
+  subst hx0
+  rw [← length_map_own (A.add x0) (A.kernelList n)]
+  apply length_eq_of_cnt
+  intro c
+  rw [A.cnt_fil_elements, A.cnt_map_shift, kernelList, A.cnt_fil_elements]
+  have key : (A.smul n x0 = A.smul n c) ↔ (A.zero = A.smul n (A.add (A.neg x0) c)) := by
+    rw [A.smul_hom, A.smul_neg]
+    exact ⟨fun e => by rw [← e, A.neg_add], fun e => by
+      have e2 := congrArg (A.add (A.smul n x0)) e
+      rw [A.add_zero, ← A.add_assoc, A.add_neg, A.zero_add] at e2
+      exact e2⟩
+  exact if h1 : A.smul n x0 = A.smul n c then by rw [if_pos h1, if_pos (key.mp h1)]
+    else by rw [if_neg h1, if_neg (fun h2 => h1 (key.mpr h2))]
+
+def SameImageCoset (n : Nat) (x y : G) : Prop := ∃ z, A.add x (A.neg y) = A.smul n z
+
+def same (n : Nat) (x r : G) : Bool := A.isImage n (A.add x (A.neg r))
+
+theorem same_iff_mp {n : Nat} {x r : G} (h : A.same n x r = true) : A.SameImageCoset n x r :=
+  let ⟨z, hz⟩ := A.isImage_iff_mp n _ h
+  ⟨z, hz.symm⟩
+
+theorem same_of {n : Nat} {x r : G} (h : A.SameImageCoset n x r) : A.same n x r = true := by
+  obtain ⟨z, hz⟩ := h
+  show A.isImage n (A.add x (A.neg r)) = true
+  rw [hz]
+  exact A.isImage_of n z
+
+theorem same_refl (n : Nat) (x : G) : A.same n x x = true :=
+  A.same_of ⟨A.zero, by rw [A.add_neg, A.smul_zero]⟩
+
+theorem same_symm {n : Nat} {x r : G} (h : A.same n x r = true) : A.same n r x = true := by
+  obtain ⟨z, hz⟩ := A.same_iff_mp h
+  apply A.same_of
+  refine ⟨A.neg z, ?_⟩
+  rw [A.smul_neg, ← hz, A.neg_add_distrib, A.neg_neg, A.add_comm]
+
+theorem same_trans {n : Nat} {x r t : G} (h1 : A.same n x r = true) (h2 : A.same n r t = true) :
+    A.same n x t = true := by
+  obtain ⟨z1, hz1⟩ := A.same_iff_mp h1
+  obtain ⟨z2, hz2⟩ := A.same_iff_mp h2
+  apply A.same_of
+  refine ⟨A.add z1 z2, ?_⟩
+  rw [A.smul_hom, ← hz1, ← hz2, A.add_assoc, ← A.add_assoc (A.neg r) r, A.neg_add, A.zero_add]
+
+def pickFirst (P : G → Bool) (d : G) : List G → G
+  | [] => d
+  | r :: l => if P r = true then r else pickFirst P d l
+
+omit [DecidableEq G] in
+theorem pick_sat (P : G → Bool) (d : G) : ∀ (l : List G), (∃ r, r ∈ l ∧ P r = true) → P (pickFirst P d l) = true
+  | [], ⟨_, h, _⟩ => nomatch h
+  | r :: l, ⟨t, ht, hp⟩ =>
+    if hr : P r = true then by
+      show P (if P r = true then r else pickFirst P d l) = true
+      rw [if_pos hr]; exact hr
+    else by
+      show P (if P r = true then r else pickFirst P d l) = true
+      rw [if_neg hr]
+      exact pick_sat P d l ⟨t, mem_tail_of_ne ht (fun e => hr (e ▸ hp)), hp⟩
+
+omit [DecidableEq G] in
+theorem pick_congr (P Q : G → Bool) (e : ∀ r, P r = Q r) (d1 d2 : G) : ∀ (l : List G),
+    (∃ r, r ∈ l ∧ P r = true) → pickFirst P d1 l = pickFirst Q d2 l
+  | [], ⟨_, h, _⟩ => nomatch h
+  | r :: l, ⟨t, ht, hp⟩ =>
+    if hr : P r = true then by
+      show (if P r = true then r else pickFirst P d1 l) = (if Q r = true then r else pickFirst Q d2 l)
+      rw [if_pos hr, if_pos ((e r) ▸ hr)]
+    else by
+      show (if P r = true then r else pickFirst P d1 l) = (if Q r = true then r else pickFirst Q d2 l)
+      rw [if_neg hr, if_neg (fun hq => hr ((e r).symm ▸ hq))]
+      exact pick_congr P Q e d1 d2 l ⟨t, mem_tail_of_ne ht (fun e' => hr (e' ▸ hp)), hp⟩
+
+def cls (n : Nat) (x : G) : G := pickFirst (A.same n x) x A.elements
+
+theorem cls_same (n : Nat) (x : G) : A.same n x (A.cls n x) = true :=
+  pick_sat (A.same n x) x A.elements ⟨x, A.complete x, A.same_refl n x⟩
+
+theorem bool_eq_of_iff {b c : Bool} (h1 : b = true → c = true) (h2 : c = true → b = true) : b = c :=
+  match b, c, h1, h2 with
+  | true, true, _, _ => rfl
+  | false, false, _, _ => rfl
+  | true, false, h1, _ => absurd (h1 rfl) (fun h => Bool.noConfusion h)
+  | false, true, _, h2 => absurd (h2 rfl) (fun h => Bool.noConfusion h)
+
+theorem cls_eq {n : Nat} {x y : G} (h : A.same n x y = true) : A.cls n x = A.cls n y :=
+  pick_congr (A.same n x) (A.same n y)
+    (fun _ => bool_eq_of_iff (fun hx => A.same_trans (A.same_symm h) hx) (fun hy => A.same_trans h hy))
+    x y A.elements ⟨x, A.complete x, A.same_refl n x⟩
+
+theorem cls_idem (n : Nat) (x : G) : A.cls n (A.cls n x) = A.cls n x :=
+  A.cls_eq (A.same_symm (A.cls_same n x))
+
+def repList (n : Nat) : List G := fil (fun r => A.cls n r = r) A.elements
+
+theorem coset_fiber (n : Nat) (r : G) (hr : r ∈ A.repList n) :
+    (fil (fun x => r = A.cls n x) A.elements).length = (A.imageList n).length := by
+  have hfix : A.cls n r = r := mem_fil (P := fun r => A.cls n r = r) hr
+  rw [← length_map_own (A.add r) (A.imageList n)]
+  apply length_eq_of_cnt
+  intro c
+  rw [A.cnt_fil_elements, A.cnt_map_shift, imageList, A.cnt_fil_elements]
+  have key : (r = A.cls n c) ↔ (A.isImage n (A.add (A.neg r) c) = true) := by
+    refine ⟨fun e => ?_, fun e => ?_⟩
+    · have hs := A.cls_same n c
+      rw [← e] at hs
+      have hs' : A.isImage n (A.add c (A.neg r)) = true := hs
+      rw [A.add_comm] at hs'
+      exact hs'
+    · have hs : A.same n c r = true := by
+        show A.isImage n (A.add c (A.neg r)) = true
+        rw [A.add_comm]; exact e
+      rw [A.cls_eq hs, hfix]
+  exact if h1 : r = A.cls n c then by rw [if_pos h1, if_pos (key.mp h1)]
+    else by rw [if_neg h1, if_neg (fun h2 => h1 (key.mpr h2))]
+
+omit [DecidableEq G] in
+theorem exists_get : ∀ {l : List G} {x : G}, x ∈ l → ∃ i : Fin l.length, l.get i = x
+  | _ :: _, _, .head _ => ⟨⟨0, Nat.succ_pos _⟩, rfl⟩
+  | _ :: _, _, .tail _ h =>
+    let ⟨i, hi⟩ := exists_get h
+    ⟨⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩, hi⟩
+
+theorem cnt_le_tail (b a : G) (l : List G) : cnt b l ≤ cnt b (a :: l) := Nat.le_add_left _ _
+
+theorem get_inj : ∀ {l : List G}, (∀ b, cnt b l ≤ 1) → ∀ (i j : Fin l.length), l.get i = l.get j → i = j
+  | [], _, i, _, _ => absurd i.isLt (Nat.not_lt_zero _)
+  | a :: l, hc, ⟨0, _⟩, ⟨0, _⟩, _ => rfl
+  | a :: l, hc, ⟨0, _⟩, ⟨k + 1, hk⟩, h => by
+    have hm : a ∈ l := by
+      have e : (a :: l).get ⟨0, Nat.succ_pos _⟩ = l.get ⟨k, Nat.lt_of_succ_lt_succ hk⟩ := h
+      rw [show (a :: l).get ⟨0, Nat.succ_pos _⟩ = a from rfl] at e
+      rw [e]; exact List.get_mem l _
+    have two : 2 ≤ cnt a (a :: l) := by
+      show 2 ≤ (if a = a then 1 else 0) + cnt a l
+      rw [if_pos rfl, Nat.add_comm]
+      exact Nat.succ_le_succ (cnt_pos_of_mem hm)
+    exact absurd (Nat.le_trans two (hc a)) (by decide)
+  | a :: l, hc, ⟨k + 1, hk⟩, ⟨0, _⟩, h => by
+    have hm : a ∈ l := by
+      have e : l.get ⟨k, Nat.lt_of_succ_lt_succ hk⟩ = (a :: l).get ⟨0, Nat.succ_pos _⟩ := h
+      rw [show (a :: l).get ⟨0, Nat.succ_pos _⟩ = a from rfl] at e
+      rw [← e]; exact List.get_mem l _
+    have two : 2 ≤ cnt a (a :: l) := by
+      show 2 ≤ (if a = a then 1 else 0) + cnt a l
+      rw [if_pos rfl, Nat.add_comm]
+      exact Nat.succ_le_succ (cnt_pos_of_mem hm)
+    exact absurd (Nat.le_trans two (hc a)) (by decide)
+  | a :: l, hc, ⟨k + 1, hk⟩, ⟨m + 1, hm⟩, h => by
+    have ih := get_inj (l := l) (fun b => Nat.le_trans (cnt_le_tail b a l) (hc b))
+      ⟨k, Nat.lt_of_succ_lt_succ hk⟩ ⟨m, Nat.lt_of_succ_lt_succ hm⟩ h
+    have e : k = m := congrArg Fin.val ih
+    subst e
+    rfl
+
+theorem cnt_fil_le (P : G → Prop) [DecidablePred P] (b : G) : cnt b (fil P A.elements) ≤ 1 := by
+  rw [A.cnt_fil_elements]
+  exact if h : P b then by rw [if_pos h]; exact Nat.le_refl 1 else by rw [if_neg h]; exact Nat.zero_le 1
+
+theorem order_identity (n : Nat) :
+    (A.kernelList n).length = (A.repList n).length := by
+  have byKernel : A.elements.length =
+      sumN ((A.imageList n).map (fun y => (fil (fun x => y = A.smul n x) A.elements).length)) :=
+    count_by_fibers (A.smul n) (A.imageList n) A.elements fun x _ => by
+      rw [imageList, A.cnt_fil_elements, if_pos (A.isImage_of n x)]
+  have byCosets : A.elements.length =
+      sumN ((A.repList n).map (fun r => (fil (fun x => r = A.cls n x) A.elements).length)) :=
+    count_by_fibers (A.cls n) (A.repList n) A.elements fun x _ => by
+      rw [repList, A.cnt_fil_elements, if_pos (A.cls_idem n x)]
+  rw [sumN_const _ _ _ (fun y hy => A.kernel_fiber n y hy)] at byKernel
+  rw [sumN_const _ _ _ (fun r hr => A.coset_fiber n r hr)] at byCosets
+  have hpos : 0 < (A.imageList n).length := by
+    have c : cnt A.zero (A.imageList n) = 1 := by
+      rw [imageList, A.cnt_fil_elements, if_pos ((A.smul_zero n) ▸ A.isImage_of n A.zero)]
+    cases h : A.imageList n with
+    | nil => rw [h] at c; exact absurd c Nat.zero_ne_one
+    | cons _ _ => exact Nat.succ_pos _
+  have e : (A.imageList n).length * (A.kernelList n).length =
+      (A.imageList n).length * (A.repList n).length := by
+    rw [Nat.mul_comm, ← byKernel, byCosets]
+  exact Nat.eq_of_mul_eq_mul_left hpos e
+
+end FiniteAbelianGroup
+
+theorem step9_torsion {G : Type u} [DecidableEq G] (A : FiniteAbelianGroup G) (p : Nat)
+    (hp : IntegralPlane.Prime p) (hd : ¬ p ∣ A.card) (x : G) (hx : A.smul p x = A.zero) :
+    x = A.zero := by
+  obtain ⟨g, a, b, u, v, ha, hb, h⟩ := CyclicTorsion.bezout A.card p
+  have hg : g = 1 := by
+    cases hp.2 g b hb with
+    | inl h1 => exact h1
+    | inr h1 =>
+      have hg := (congrArg (g * ·) h1).symm.trans hb
+      exact (hd ⟨a, (Eq.mp (congrArg (fun k => k = p) (Nat.mul_one g)) hg) ▸ ha.symm⟩).elim
+  subst hg
+  have e : 1 + ((A.card * u.n + 0 * u.p) + (p * v.n + 0 * v.p)) =
+      ((A.card * u.p + 0 * u.n) + (p * v.p + 0 * v.n)) + 0 := h
+  have c := A.card_smul x
+  have s : A.smul (1 + ((A.card * u.n + 0 * u.p) + (p * v.n + 0 * v.p))) x =
+      A.smul (((A.card * u.p + 0 * u.n) + (p * v.p + 0 * v.n)) + 0) x :=
+    congrArg (fun k => A.smul k x) e
+  have l1 : A.smul (1 + ((A.card * u.n + 0 * u.p) + (p * v.n + 0 * v.p))) x = x := by
+    rw [A.smul_add 1 x ((A.card * u.n + 0 * u.p) + (p * v.n + 0 * v.p)),
+      A.smul_add (A.card * u.n + 0 * u.p) x (p * v.n + 0 * v.p),
+      A.vanish_pair c, A.vanish_pair hx, A.smul_one, A.zero_add, A.add_zero]
+  have r1 : A.smul (((A.card * u.p + 0 * u.n) + (p * v.p + 0 * v.n)) + 0) x = A.zero := by
+    rw [Nat.add_zero, A.smul_add (A.card * u.p + 0 * u.n) x (p * v.p + 0 * v.n),
+      A.vanish_pair c, A.vanish_pair hx, A.zero_add]
+  exact l1.symm.trans (s.trans r1)
+
+theorem step8_torsion {G : Type u} [DecidableEq G] (A : FiniteAbelianGroup G) (n : Nat) :
+    ∃ g : Nat, ∃ ker rep : Fin g → G,
+      (∀ i, A.smul n (ker i) = A.zero) ∧
+      (∀ x, A.smul n x = A.zero → ∃ i, ker i = x) ∧
+      (∀ i j, ker i = ker j → i = j) ∧
+      (∀ x, ∃ i, A.SameImageCoset n x (rep i)) ∧
+      (∀ i j, A.SameImageCoset n (rep i) (rep j) → i = j) := by
+  have hlen := A.order_identity n
+  refine ⟨(A.kernelList n).length, fun i => (A.kernelList n).get i,
+    fun i => (A.repList n).get ⟨i.val, hlen ▸ i.isLt⟩, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i
+    exact (FiniteAbelianGroup.mem_fil (P := fun x => A.zero = A.smul n x) (List.get_mem _ i)).symm
+  · intro x hx
+    have hm : x ∈ A.kernelList n := by
+      apply FiniteAbelianGroup.mem_of_cnt_pos
+      rw [FiniteAbelianGroup.kernelList, A.cnt_fil_elements, if_pos hx.symm]
+      exact Nat.zero_lt_one
+    exact FiniteAbelianGroup.exists_get hm
+  · intro i j h
+    exact FiniteAbelianGroup.get_inj (fun b => A.cnt_fil_le _ b) i j h
+  · intro x
+    have hm : A.cls n x ∈ A.repList n := by
+      apply FiniteAbelianGroup.mem_of_cnt_pos
+      rw [FiniteAbelianGroup.repList, A.cnt_fil_elements, if_pos (A.cls_idem n x)]
+      exact Nat.zero_lt_one
+    obtain ⟨⟨k, hk⟩, hkx⟩ := FiniteAbelianGroup.exists_get hm
+    refine ⟨⟨k, hlen ▸ hk⟩, ?_⟩
+    have e : (A.repList n).get ⟨k, hk⟩ = A.cls n x := hkx
+    show A.SameImageCoset n x ((A.repList n).get ⟨k, _⟩)
+    rw [e]
+    exact A.same_iff_mp (A.cls_same n x)
+  · intro i j h
+    have fi : A.cls n ((A.repList n).get ⟨i.val, hlen ▸ i.isLt⟩) = (A.repList n).get ⟨i.val, hlen ▸ i.isLt⟩ :=
+      FiniteAbelianGroup.mem_fil (P := fun r => A.cls n r = r) (List.get_mem _ _)
+    have fj : A.cls n ((A.repList n).get ⟨j.val, hlen ▸ j.isLt⟩) = (A.repList n).get ⟨j.val, hlen ▸ j.isLt⟩ :=
+      FiniteAbelianGroup.mem_fil (P := fun r => A.cls n r = r) (List.get_mem _ _)
+    have eq := A.cls_eq (A.same_of h)
+    rw [fi, fj] at eq
+    have hij := FiniteAbelianGroup.get_inj (fun b => A.cnt_fil_le _ b) _ _ eq
+    have v : i.val = j.val := congrArg (fun k : Fin (A.repList n).length => k.val) hij
+    exact match i, j, v with
+    | ⟨_, _⟩, ⟨_, _⟩, rfl => rfl
+
+end UEF.Ch29
+
+end TorsionGeneralSource
