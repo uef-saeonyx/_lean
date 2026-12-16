@@ -2967,9 +2967,11 @@ section AlgZSource
 
 namespace UEF.AlgZ
 
+universe u
+
 open Num
 
-structure CRZ (α : Type) where
+structure CRZ (α : Type u) where
   eq : α → α → Prop
   add : α → α → α
   mul : α → α → α
@@ -2999,7 +3001,7 @@ structure CRZ (α : Type) where
   ofZ_one : eq (ofZ Num.Z.one) one
 
 section laws
-variable {α : Type} (R : CRZ α)
+variable {α : Type u} (R : CRZ α)
 
 theorem zero_add (x : α) : R.eq (R.add R.zero x) x := R.eq_trans (R.add_comm _ _) (R.add_zero x)
 
@@ -3056,7 +3058,7 @@ theorem eq_of_sub {x y : α} (h : R.eq (R.add x (R.neg y)) R.zero) : R.eq x y :=
 
 end laws
 
-def get {α : Type} (R : CRZ α) : List α → Nat → α
+def get {α : Type u} (R : CRZ α) : List α → Nat → α
   | [], _ => R.zero
   | x :: _, 0 => x
   | _ :: xs, n + 1 => get R xs n
@@ -3078,7 +3080,7 @@ abbrev e (n : Nat) : Ex := Ex.v n
 abbrev k (z : Num.Z) : Ex := Ex.c z
 
 section eval
-variable {α : Type} (R : CRZ α) (ρ : List α)
+variable {α : Type u} (R : CRZ α) (ρ : List α)
 
 def ev : Ex → α
   | .v i => get R ρ i
@@ -3177,7 +3179,7 @@ theorem meq_eq : ∀ a b : List Nat, meq a b = true → a = b
       exact Bool.noConfusion h'
 
 section sound
-variable {α : Type} (R : CRZ α) (ρ : List α)
+variable {α : Type u} (R : CRZ α) (ρ : List α)
 
 theorem mIns_ev (i : Nat) : ∀ m, R.eq (evM R ρ (mIns i m)) (R.mul (get R ρ i) (evM R ρ m))
   | [] => R.eq_refl _
@@ -3289,7 +3291,7 @@ end sound
 
 section CommRingInstance
 open Lean.Grind
-variable {K : Type} [CommRing K]
+variable {K : Type u} [CommRing K]
 
 def natK : Nat → K
   | 0 => 0
@@ -3497,27 +3499,287 @@ end AlgZSource
 
 namespace UEF
 
+namespace ExactDivision
+
+theorem go_fuel (y : Nat) (hy : 0 < y) :
+    ∀ (f1 f2 x : Nat) (h1 : x < f1) (h2 : x < f2), Nat.div.go y hy f1 x h1 = Nat.div.go y hy f2 x h2
+  | 0, _, _, h1, _ => absurd h1 (Nat.not_lt_zero _)
+  | _ + 1, 0, _, _, h2 => absurd h2 (Nat.not_lt_zero _)
+  | f1 + 1, f2 + 1, x, h1, h2 => by
+    rw [Nat.div.go.eq_1, Nat.div.go.eq_1]
+    exact if h : y ≤ x then by
+      rw [dif_pos h, dif_pos h]
+      exact congrArg (· + 1) (go_fuel y hy f1 f2 (x - y) _ _)
+    else by rw [dif_neg h, dif_neg h]
+
+theorem modgo_fuel (y : Nat) (hy : 0 < y) :
+    ∀ (f1 f2 x : Nat) (h1 : x < f1) (h2 : x < f2), Nat.modCore.go y hy f1 x h1 = Nat.modCore.go y hy f2 x h2
+  | 0, _, _, h1, _ => absurd h1 (Nat.not_lt_zero _)
+  | _ + 1, 0, _, _, h2 => absurd h2 (Nat.not_lt_zero _)
+  | f1 + 1, f2 + 1, x, h1, h2 => by
+    rw [Nat.modCore.go.eq_1, Nat.modCore.go.eq_1]
+    exact if h : y ≤ x then by
+      rw [dif_pos h, dif_pos h]
+      exact modgo_fuel y hy f1 f2 (x - y) _ _
+    else by rw [dif_neg h, dif_neg h]
+
+theorem sub_add_back : ∀ (j k : Nat), (j + k) - j = k
+  | 0, k => by rw [Nat.zero_add, Nat.sub_zero]
+  | j + 1, k => by
+    rw [Nat.add_right_comm, Nat.succ_sub_succ]
+    exact sub_add_back j k
+
+theorem sub_then_add {j a : Nat} (h : j ≤ a) : (a - j) + j = a := by
+  obtain ⟨k, hk⟩ := Nat.le.dest h
+  rw [← hk, sub_add_back]
+  exact Nat.add_comm k j
+
+theorem div_step {j a : Nat} (hj : 0 < j) (h : j ≤ a) : a / j = (a - j) / j + 1 := by
+  show Nat.div a j = Nat.div (a - j) j + 1
+  rw [Nat.div.eq_1, Nat.div.eq_1, dif_pos hj, dif_pos hj, Nat.div.go.eq_1, dif_pos h]
+  exact congrArg (· + 1) (go_fuel j hj _ _ (a - j) _ _)
+
+theorem div_small {j a : Nat} (hj : 0 < j) (h : a < j) : a / j = 0 := by
+  show Nat.div a j = 0
+  rw [Nat.div.eq_1, dif_pos hj, Nat.div.go.eq_1, dif_neg (Nat.not_le_of_gt h)]
+
+theorem modCore_go_eq {j : Nat} (hj : 0 < j) (m f : Nat) (hf : m < f) :
+    Nat.modCore.go j hj f m hf = Nat.mod m j := by
+  cases m with
+  | zero =>
+    rw [Nat.mod.eq_def]
+    exact (modgo_fuel j hj f 1 0 hf Nat.zero_lt_one).trans
+      (by rw [Nat.modCore.go.eq_1, dif_neg (Nat.not_le_of_gt hj)])
+  | succ n =>
+    rw [Nat.mod.eq_def]
+    show _ = if j ≤ n + 1 then Nat.modCore (n + 1) j else n + 1
+    exact if hle : j ≤ n + 1 then by
+      rw [if_pos hle, Nat.modCore.eq_1, dif_pos hj]
+      exact modgo_fuel j hj _ _ _ _ _
+    else by
+      rw [if_neg hle]
+      cases f with
+      | zero => exact absurd hf (Nat.not_lt_zero _)
+      | succ g => rw [Nat.modCore.go.eq_1, dif_neg hle]
+
+theorem mod_step {j a : Nat} (hj : 0 < j) (h : j ≤ a) : a % j = (a - j) % j := by
+  show Nat.mod a j = Nat.mod (a - j) j
+  cases a with
+  | zero => exact absurd (Nat.lt_of_lt_of_le hj h) (Nat.lt_irrefl 0)
+  | succ n =>
+    rw [Nat.mod.eq_def]
+    show (if j ≤ n + 1 then Nat.modCore (n + 1) j else n + 1) = _
+    rw [if_pos h, Nat.modCore.eq_1, dif_pos hj, Nat.modCore.go.eq_1, dif_pos h]
+    exact modCore_go_eq hj _ _ _
+
+theorem mod_small {j a : Nat} (h : a < j) : a % j = a := by
+  show Nat.mod a j = a
+  cases a with
+  | zero => rw [Nat.mod.eq_def]
+  | succ n =>
+    rw [Nat.mod.eq_def]
+    show (if j ≤ n + 1 then Nat.modCore (n + 1) j else n + 1) = n + 1
+    rw [if_neg (Nat.not_le_of_gt h)]
+
+theorem div_add_mod_exact (j : Nat) (hj : 0 < j) (a : Nat) : j * (a / j) + a % j = a := by
+  induction a using Nat.strongRecOn with
+  | ind a ih =>
+    exact if h : j ≤ a then by
+      rw [div_step hj h, mod_step hj h, Nat.mul_succ, Nat.add_right_comm]
+      have lt : a - j < a := Nat.sub_lt (Nat.lt_of_lt_of_le hj h) hj
+      rw [ih (a - j) lt]
+      exact sub_then_add h
+    else by
+      have lt := Nat.lt_of_not_le h
+      rw [div_small hj lt, mod_small lt, Nat.mul_zero, Nat.zero_add]
+
+theorem dvd_of_mod_zero {j a : Nat} (hj : 0 < j) (h : a % j = 0) : j ∣ a :=
+  ⟨a / j, by
+    have e := div_add_mod_exact j hj a
+    rw [h, Nat.add_zero] at e
+    exact e.symm⟩
+
+theorem not_dvd_of_mod {j a : Nat} (hj : 0 < j) (h : a % j ≠ 0) : ¬ j ∣ a := by
+  intro ⟨x, hx⟩
+  have e := div_add_mod_exact j hj a
+  have r : 0 < a % j := Nat.pos_of_ne_zero h
+  have rl : a % j < j := Nat.mod_lt a hj
+  cases Nat.lt_or_ge (a / j) x with
+  | inl hlt =>
+    have m1 : j * (a / j + 1) ≤ j * x := Nat.mul_le_mul_left j hlt
+    rw [Nat.mul_succ] at m1
+    have m2 : j * (a / j) + a % j < j * x :=
+      Nat.lt_of_lt_of_le (Nat.add_lt_add_left rl _) m1
+    rw [e, ← hx] at m2
+    exact Nat.lt_irrefl a m2
+  | inr hge =>
+    have m1 : j * x ≤ j * (a / j) := Nat.mul_le_mul_left j hge
+    have m2 : j * x < j * (a / j) + a % j := Nat.lt_of_le_of_lt m1 (Nat.lt_add_of_pos_right r)
+    rw [e, ← hx] at m2
+    exact Nat.lt_irrefl _ m2
+
+theorem mod_zero_of_dvd {j a : Nat} (hj : 0 < j) (h : j ∣ a) : a % j = 0 :=
+  match Nat.decEq (a % j) 0 with
+  | .isTrue e => e
+  | .isFalse ne => absurd h (not_dvd_of_mod hj ne)
+
+theorem cofactor {j a : Nat} (hj : 0 < j) (h : j ∣ a) : a = j * (a / j) := by
+  have e := div_add_mod_exact j hj a
+  rw [mod_zero_of_dvd hj h, Nat.add_zero] at e
+  exact e.symm
+
+theorem and_true_both {x y : Bool} (h : (x && y) = true) : x = true ∧ y = true :=
+  match x, y, h with
+  | true, true, _ => ⟨rfl, rfl⟩
+
+theorem and_false_one {x y : Bool} (h : (x && y) = false) : x = false ∨ y = false :=
+  match x, y, h with
+  | false, _, _ => .inl rfl
+  | true, false, _ => .inr rfl
+
+theorem beq_zero_true {m : Nat} (h : (m == 0) = true) : m = 0 :=
+  match m, h with
+  | 0, _ => rfl
+
+theorem beq_zero_false {m : Nat} (h : (m == 0) = false) : m ≠ 0 := fun hm => by
+  subst hm
+  exact Bool.noConfusion h
+
+theorem bool_false_of_not_true {b : Bool} (h : ¬ b = true) : b = false :=
+  match b, h with
+  | false, _ => rfl
+  | true, h => absurd rfl h
+
+def commonDec (a d j : Nat) : Bool := (a % j == 0) && (d % j == 0)
+
+structure Found (a d : Nat) where
+  k : Nat
+  pos : 0 < k
+  le : k ≤ d
+  ka : k ∣ a
+  kd : k ∣ d
+  top : ∀ i, k < i → i ≤ d → ¬ (i ∣ a ∧ i ∣ d)
+
+def search (a d : Nat) :
+    (n : Nat) → n + 1 ≤ d → (∀ i, n + 1 < i → i ≤ d → ¬ (i ∣ a ∧ i ∣ d)) → Found a d
+  | 0, hn, above => ⟨1, Nat.zero_lt_one, hn, ⟨a, (Nat.one_mul a).symm⟩, ⟨d, (Nat.one_mul d).symm⟩, above⟩
+  | n + 1, hn, above =>
+    if h : commonDec a d (n + 2) = true then
+      ⟨n + 2, Nat.succ_pos _, hn,
+        dvd_of_mod_zero (Nat.succ_pos _) (beq_zero_true (and_true_both h).1),
+        dvd_of_mod_zero (Nat.succ_pos _) (beq_zero_true (and_true_both h).2), above⟩
+    else
+      search a d n (Nat.le_of_succ_le hn) fun i hi hid => by
+        have hge : n + 2 ≤ i := Nat.succ_le_of_lt hi
+        cases Nat.lt_or_ge (n + 2) i with
+        | inl hlt => exact above i hlt hid
+        | inr hle =>
+          have e : i = n + 2 := Nat.le_antisymm hle hge
+          subst e
+          intro ⟨ha, hd⟩
+          have hf : commonDec a d (n + 2) = false := bool_false_of_not_true h
+          cases and_false_one hf with
+          | inl h1 => exact not_dvd_of_mod (Nat.succ_pos _) (beq_zero_false h1) ha
+          | inr h2 => exact not_dvd_of_mod (Nat.succ_pos _) (beq_zero_false h2) hd
+
+theorem pred_succ_le {d : Nat} (hd : 0 < d) : (d - 1) + 1 ≤ d :=
+  Nat.le_of_eq (sub_then_add hd)
+
+def largest (a d : Nat) (hd : 0 < d) : Found a d :=
+  search a d (d - 1) (pred_succ_le hd) fun i hi hid =>
+    absurd (Nat.lt_of_lt_of_le hi hid) (by rw [sub_then_add hd]; exact Nat.lt_irrefl d)
+
+theorem lowest (a d : Nat) (hd : 0 < d) (f : Found a d) :
+    0 < d / f.k ∧ ∀ e, e ∣ a / f.k → e ∣ d / f.k → e = 1 := by
+  have ea := cofactor f.pos f.ka
+  have ed := cofactor f.pos f.kd
+  have dpos : 0 < d / f.k := Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, Nat.mul_zero] at ed
+    rw [ed] at hd
+    exact Nat.lt_irrefl 0 hd
+  refine ⟨dpos, fun e ⟨u, hu⟩ ⟨v, hv⟩ => ?_⟩
+  have ka : f.k * e ∣ a :=
+    ⟨u, ea.trans ((congrArg (f.k * ·) hu).trans (UEF.Num.N.mul_assoc _ _ _).symm)⟩
+  have kd : f.k * e ∣ d :=
+    ⟨v, ed.trans ((congrArg (f.k * ·) hv).trans (UEF.Num.N.mul_assoc _ _ _).symm)⟩
+  have vpos : 0 < v := Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, Nat.mul_zero] at hv
+    rw [hv] at dpos
+    exact Nat.lt_irrefl 0 dpos
+  have epos : 0 < e := Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, Nat.zero_mul] at hv
+    rw [hv] at dpos
+    exact Nat.lt_irrefl 0 dpos
+  have keLe : f.k * e ≤ d :=
+    Nat.le_trans (Nat.le_mul_of_pos_right _ vpos)
+      (Nat.le_of_eq ((UEF.Num.N.mul_assoc _ _ _).trans ((congrArg (f.k * ·) hv.symm).trans ed.symm)))
+  have notAbove : ¬ f.k < f.k * e := fun hlt => f.top (f.k * e) hlt keLe ⟨ka, kd⟩
+  have le1 : f.k * e ≤ f.k * 1 := by
+    rw [Nat.mul_one]
+    exact Nat.le_of_not_lt notAbove
+  exact Nat.le_antisymm (Nat.le_of_mul_le_mul_left le1 f.pos) epos
+
+def signed (neg : Bool) (m : Nat) : Int := if neg then -(m : Int) else (m : Int)
+
+theorem natAbs_signed (neg : Bool) (m : Nat) : (signed neg m).natAbs = m :=
+  match neg with
+  | true => Int.natAbs_neg (m : Int) ▸ Int.natAbs_natCast m
+  | false => Int.natAbs_natCast m
+
+end ExactDivision
+
 structure ExactRatio where
   private mk ::
-  value : Rat
-  deriving DecidableEq
+  num : Int
+  den : Nat
+  den_positive : 0 < den
+  lowest_terms : ∀ e, e ∣ num.natAbs → e ∣ den → e = 1
+
+instance : DecidableEq ExactRatio := fun a b =>
+  match a, b with
+  | ⟨n1, d1, p1, r1⟩, ⟨n2, d2, p2, r2⟩ =>
+    if h1 : n1 = n2 then
+      if h2 : d1 = d2 then .isTrue (by subst h1; subst h2; rfl)
+      else .isFalse fun h => h2 (congrArg ExactRatio.den h)
+    else .isFalse fun h => h1 (congrArg ExactRatio.num h)
+
+def ExactRatio.reduce (neg : Bool) (a d : Nat) (hd : 0 < d) : ExactRatio :=
+  let f := ExactDivision.largest a d hd
+  let low := ExactDivision.lowest a d hd f
+  ⟨ExactDivision.signed neg (a / f.k), d / f.k, low.1,
+    fun e he hd' => low.2 e (ExactDivision.natAbs_signed neg (a / f.k) ▸ he) hd'⟩
+
+theorem ExactRatio.natAbs_pos {z : Int} (h : z ≠ 0) : 0 < z.natAbs :=
+  match z, h with
+  | Int.ofNat 0, h => absurd rfl h
+  | Int.ofNat (m + 1), _ => Nat.succ_pos m
+  | Int.negSucc m, _ => Nat.succ_pos m
 
 def ExactRatio.new (num den : Int) : Option ExactRatio :=
-  if den = 0 then none else some ⟨Rat.divInt num den⟩
+  if h : den = 0 then none
+  else some (ExactRatio.reduce (decide (num < 0) != decide (den < 0)) num.natAbs den.natAbs
+    (ExactRatio.natAbs_pos h))
 
-def ExactRatio.num (a : ExactRatio) : Int := a.value.num
-def ExactRatio.den (a : ExactRatio) : Nat := a.value.den
+theorem ExactRatio.den_mul_pos (a b : ExactRatio) : 0 < a.den * b.den :=
+  Nat.mul_le_mul a.den_positive b.den_positive
 
-def ExactRatio.add (a b : ExactRatio) : ExactRatio := ⟨a.value + b.value⟩
-def ExactRatio.mul (a b : ExactRatio) : ExactRatio := ⟨a.value * b.value⟩
+def ExactRatio.add (a b : ExactRatio) : ExactRatio :=
+  let s := a.num * (b.den : Int) + b.num * (a.den : Int)
+  ExactRatio.reduce (decide (s < 0)) s.natAbs (a.den * b.den) (ExactRatio.den_mul_pos a b)
+
+def ExactRatio.mul (a b : ExactRatio) : ExactRatio :=
+  let p := a.num * b.num
+  ExactRatio.reduce (decide (p < 0)) p.natAbs (a.den * b.den) (ExactRatio.den_mul_pos a b)
+
 def ExactRatio.eq (a b : ExactRatio) : Bool := decide (a = b)
 
 instance : ToString ExactRatio where
   toString a := s!"{a.num}/{a.den}"
 
-theorem ExactRatio.den_pos (a : ExactRatio) : 0 < a.den := Rat.den_pos a.value
+theorem ExactRatio.den_pos (a : ExactRatio) : 0 < a.den := a.den_positive
 
-theorem ExactRatio.reduced (a : ExactRatio) : a.num.natAbs.Coprime a.den := a.value.reduced
+theorem ExactRatio.reduced (a : ExactRatio) : ∀ e, e ∣ a.num.natAbs → e ∣ a.den → e = 1 :=
+  a.lowest_terms
 
 theorem exactRatio_examples :
     (ExactRatio.new 1 0 = none) ∧
@@ -3859,11 +4121,14 @@ local instance (priority := high) exactListMem [DecidableEq α] (p : α) :
 
 theorem fano_labels : ∀ k : Fin 8, (List.ofFn fanoLabel).count k = if k = 0 then 0 else 1 := by decide
 
+def fanoXor (a b : Nat) : Nat :=
+  (a % 2 + b % 2) % 2 + 2 * ((a / 2 % 2 + b / 2 % 2) % 2) + 4 * ((a / 4 % 2 + b / 4 % 2) % 2)
+
 attribute [local instance high] exactListMem in
 theorem fano_xor :
     ∀ i j k : Point, ∀ l : Fin 7, i ≠ j → i ∈ fanoLine l → j ∈ fanoLine l →
       (k ∈ fanoLine l ↔ k = i ∨ k = j ∨
-        (fanoLabel k).val = Nat.xor (fanoLabel i).val (fanoLabel j).val) := by decide +kernel
+        (fanoLabel k).val = fanoXor (fanoLabel i).val (fanoLabel j).val) := by decide +kernel
 
 theorem fano_incidence :
     (∀ l : Fin 7, (fanoLine l).length = 3 ∧ (fanoLine l).Nodup) ∧
@@ -7036,7 +7301,7 @@ theorem ordinate_polynomials [CommRing K] (u i : K) (hi : i ^ 2 = -1) :
     p ^ 4 + q ^ 4 = 2 * (u ^ 4 - 6 * u ^ 2 + 1) ∧
     p ^ 6 - p ^ 3 * q ^ 3 + q ^ 6 = u ^ 6 - 33 * u ^ 4 + 27 * u ^ 2 - 3 ∧
     p ^ 8 - p ^ 4 * q ^ 4 + q ^ 8 = u ^ 8 - 60 * u ^ 6 + 134 * u ^ 4 - 60 * u ^ 2 + 1 := by
-  have hr : UEF.AlgZ.PE.den [u, i] (.add (.pow (.v 1) 2) (.n 1)) = 0 := by
+  have hr : UEF.AlgZ.PE.den (K := K) [u, i] (.add (.pow (.v 1) 2) (.n 1)) = (0 : K) := by
     show i ^ 2 + 1 = 0
     rw [hi]
     exact AddCommGroup.neg_add_cancel 1
@@ -7137,7 +7402,7 @@ theorem seed_root_ordinate [Field K] [DecidableEq K] [IsCharP K 0] (x i : K)
     intro he
     rw [he] at hx
     have h16 : F (1 : K) = 16 :=
-      UEF.AlgZ.reflect [] (.mul (.mul (.mul (.add (.n 1) (.n 1)) (.add (.n 1) (.pow (.n 1) 4)))
+      UEF.AlgZ.reflect (K := K) ([] : List K) (.mul (.mul (.mul (.add (.n 1) (.n 1)) (.add (.n 1) (.pow (.n 1) 4)))
         (.add (.n 1) (.pow (.n 1) 9))) (.add (.n 1) (.pow (.n 1) 12))) (.n 16) (by decide +kernel)
     rw [h16] at hx
     exact absurd ((IsCharP.ofNat_ext_iff 0).mp hx) (by decide)
@@ -7576,10 +7841,9 @@ end UEF
 
 def main : IO Unit := do
   let showQ := fun (q : UEF.Num.Q) =>
-    let n : Int := (q.num.p : Int) - (q.num.n : Int)
-    let g := Nat.gcd n.natAbs (q.den + 1)
-    let d := (q.den + 1) / g
-    if d = 1 then s!"{n / (g : Int)}" else s!"{n / (g : Int)}/{d}"
+    let r := UEF.ExactRatio.reduce (decide ((q.num.p : Int) - (q.num.n : Int) < 0))
+      ((q.num.p : Int) - (q.num.n : Int)).natAbs (q.den + 1) (Nat.succ_pos q.den)
+    if r.den = 1 then s!"{r.num}" else s!"{r.num}/{r.den}"
   let a : UEF.Coordinate := (UEF.intQ 1, UEF.intQ 0)
   let b : UEF.Coordinate := (UEF.intQ 0, UEF.intQ 1)
   let c : UEF.Coordinate := (UEF.intQ (-1), UEF.intQ (-1))
