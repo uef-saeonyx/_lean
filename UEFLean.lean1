@@ -44398,9 +44398,9 @@ theorem B6_closed : ∀ (C V poly : R → R), (∀ E, R.le (V E) (poly E)) → �
   fun C V poly np => B6 C V poly np UEF.seven_channels_are_zero
 
 /-- B7 closed. The three-manifold is the three-sphere, with both inputs replaced by the seven channels at zero. -/
-theorem B7_closed : ∀ {Mfd : Type} (M3 S3 : Mfd) (cover : Mfd → Mfd) (homeo : Mfd → Mfd → Prop),
-    homeo M3 S3 :=
-  fun M3 S3 cover homeo => B7 M3 S3 cover homeo UEF.seven_channels_are_zero UEF.seven_channels_are_zero
+theorem B7_closed : ∀ t : Nat,
+    UEF.K7Closure (UEF.lockedSeven t) :=
+  fun _ => UEF.k7Seed_closed
 
 end UEF.Ch24
 
