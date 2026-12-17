@@ -22,3 +22,7 @@ elan run leanprover/lean4:v4.24.0 lean UEFLean.lean1
 ```
 
 The repository does not currently include a Lake project or Mathlib dependency manifest; this source is run directly by Lean as in the workflow.
+
+## License
+
+The BSD-3-Clause license in [`LICENSE`](LICENSE) applies only to Lean source code authored in this repository. It does not cover the monograph PDF, other PDFs, build logs, or third-party materials.
