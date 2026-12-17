@@ -4,7 +4,7 @@ This repository contains a standalone Lean 4 development of the Unified Existenc
 
 ## Source materials
 
-The PDFs and Z3 SMT-verification materials formalized in this development are archived at [Zenodo](https://doi.org/10.5281/zenodo.24210761). This DOI points to those source materials, not to a release of this repository’s Lean source.
+The PDFs and Z3 SMT-verification materials formalized in this development are archived at [Zenodo](https://doi.org/10.5281/zenodo.24210761). This DOI points to those source materials, not to a release of this repository's Lean source.
 
 ## Files
 
