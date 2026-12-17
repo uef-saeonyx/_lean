@@ -2,6 +2,10 @@
 
 This repository contains a standalone Lean 4 development of the Unified Existence Framework, along with a companion monograph PDF and a checked-in build log. It is a separate repository from [`uef_lean`](https://github.com/uef-saeonyx/uef_lean), which is the Lake/Mathlib package.
 
+## Source materials
+
+The PDFs and Z3 SMT-verification materials formalized in this development are archived at [Zenodo](https://doi.org/10.5281/zenodo.24210761). This DOI points to those source materials, not to a release of this repository’s Lean source.
+
 ## Files
 
 - `UEFLean.lean1` is the main source file. It imports Lean core directly and contains the standalone development.
