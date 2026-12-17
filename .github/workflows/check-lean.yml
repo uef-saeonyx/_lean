@@ -1,4 +1,4 @@
-name: Check UEFLean.lean
+name: Check UEFLean.lean1
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
         env:
           UEF_AXIOM_REPORT_ONLY: '1'
           UEF_AXIOM_REPORT_STATEMENTS: '1'
-        run: lean UEFLean.lean 2>&1 | tee uef-lean.log
+        run: lean UEFLean.lean1 2>&1 | tee uef-lean.log
 
       - name: Upload Lean output
         if: always()
