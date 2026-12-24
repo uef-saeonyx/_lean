@@ -1,5 +1,5 @@
 ------------------------------
--- conscious_existence.lean --
+-- UEFLean.lean --
 ------------------------------
 namespace UEF
 
